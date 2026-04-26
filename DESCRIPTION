@@ -1,0 +1,26 @@
+Package: nfhs5
+Title: Query NFHS-5 Unit-Level Microdata via DuckDB and Parquet
+Version: 0.1.0
+Authors@R: person("Saket", "Choudhary", role = c("aut", "cre"),
+                   email = "saketkc@gmail.com")
+Description: Provides a lightweight interface to NFHS-5 (National Family Health
+    Survey, Round 5) unit-level microdata stored as Parquet files. Uses DuckDB
+    as the query engine and exposes labelled survey variables through helper
+    functions for variable and value label lookup.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.2
+Imports:
+    DBI,
+    duckdb,
+    dplyr,
+    dbplyr,
+    arrow,
+    haven,
+    tibble,
+    rlang,
+    cli
+Suggests:
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
