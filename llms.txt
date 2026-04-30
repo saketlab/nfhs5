@@ -1,0 +1,305 @@
+# nfhs5
+
+Query [NFHS-5](https://rchiips.org/nfhs/nfhs5.shtml) (National Family
+Health Survey, Round 5) unit-level microdata from R using DuckDB and
+Parquet.
+
+NFHS-5 covers 636,699 households across India’s 36 states/UTs and 707
+districts, with 1.27 million women, 724,000 children under 5, and
+101,000 men interviewed in 2019–21. The raw data ships as Stata DTA
+files. This package converts them to Parquet, attaches variable and
+value labels via a small DuckDB metadata database, and exposes the whole
+thing through a tidy R API.
+
+## Installation
+
+``` r
+# install.packages("pak")
+pak::pak("saketkc/nfhs5")
+```
+
+## Data setup
+
+Download the NFHS-5 DTA files from [DHS
+Program](https://dhsprogram.com/data/dataset_admin/index.cfm) (free
+registration required), then build the Parquet backend once:
+
+``` r
+library(nfhs5)
+
+nfhs5_build(
+  dta_root   = "~/data/IAIR7EFL",   # folder containing Births/, Children/, etc.
+  output_dir = "~/data/nfhs5"
+)
+```
+
+This writes one Parquet file per table plus `labels.duckdb` to
+`output_dir`. Takes ~5 minutes; subsequent queries run in seconds.
+
+## Quick start
+
+``` r
+library(nfhs5)
+library(dplyr)
+
+con <- nfhs5_connect("~/data/nfhs5")
+
+# What tables are available?
+nfhs5_tables(con)
+
+# Pull the individual recode as a lazy tbl
+nfhs5_table(con, "individual")
+
+# Use a curated analytical domain (variables pre-selected, decoded)
+nfhs5_domain(con, "nutrition")
+
+nfhs5_disconnect(con)
+```
+
+## Core concepts
+
+**Tables** are the 8 NFHS-5 recodes (individual, births, children,
+household, …). Each is a Parquet file registered as a DuckDB view —
+queries run lazily until you call
+[`collect()`](https://dplyr.tidyverse.org/reference/compute.html).
+
+**Pre-joined views** combine tables that are commonly analysed together.
+Five are registered automatically on connect:
+
+| View            | Tables joined                |
+|-----------------|------------------------------|
+| `mother_child`  | individual + children        |
+| `mother_birth`  | individual + births          |
+| `mother_couple` | individual + couples         |
+| `hh_individual` | household + individual       |
+| `hh_member`     | household + household_member |
+
+**Domains** are curated variable sets within a view. Call
+[`nfhs5_domains()`](https://saketkc.github.io/nfhs5/reference/nfhs5_domains.md)
+to list them, then `nfhs5_domain(con, "nutrition")` to get a
+ready-to-analyse tbl.
+
+## Finding variables
+
+``` r
+# Substring search across all variable labels
+nfhs5_find(con, "anemia")
+
+# Fuzzy search (handles typos)
+nfhs5_find(con, "anemea", fuzzy = TRUE)
+
+# Browse the full codebook in the RStudio viewer
+nfhs5_codebook(con)
+
+# Export to a self-contained HTML file
+nfhs5_render_codebook(con, "~/nfhs5_codebook.html")
+```
+
+## Analysis examples
+
+### Stunting prevalence by state
+
+``` r
+library(dplyr)
+
+nfhs5_domain(con, "nutrition", decode = FALSE) |>
+  nfhs5_by_state() |>
+  summarise(pct_stunted = mean(hw5 < -200L, na.rm = TRUE) * 100, n = n()) |>
+  collect() |>
+  nfhs5_decode(con, v024, table = "individual") |>
+  arrange(desc(pct_stunted))
+```
+
+### Gender birth sequences
+
+``` r
+# National parity-2 breakdown: MM / MF / FM / FF
+nfhs5_birth_sequences(con) |>
+  filter(parity == 2)
+
+# State-level, with decoded state names
+nfhs5_birth_sequences(con, by = "state") |>
+  filter(parity == 2) |>
+  nfhs5_decode(con, v024, table = "individual")
+```
+
+### CMC date helpers
+
+DHS stores dates as Century-Month Codes. Convert them after
+[`collect()`](https://dplyr.tidyverse.org/reference/compute.html):
+
+``` r
+nfhs5_table(con, "births") |>
+  select(caseid, b3) |>
+  collect() |>
+  mutate(
+    birth_year  = nfhs5_cmc_year(b3),
+    birth_month = nfhs5_cmc_month(b3),
+    birth_date  = nfhs5_cmc_date(b3)
+  )
+```
+
+### District maps
+
+Attach geometry from maps in
+[bharatviz](https://github.com/saketkc/bharatviz) or your own
+shapefiles/geojson and plot with
+[`ggplot2::geom_sf()`](https://ggplot2.tidyverse.org/reference/ggsf.html):
+
+``` r
+library(ggplot2)
+
+edu_dist <- nfhs5_domain(con, "education", decode = FALSE) |>
+  nfhs5_by_district() |>
+  summarise(mean_schooling = mean(v133, na.rm = TRUE)) |>
+  collect()
+
+map_sf <- nfhs5_attach_geometry(edu_dist, level = "district")
+
+ggplot(map_sf, aes(fill = mean_schooling)) +
+  geom_sf(colour = "white", linewidth = 0.2) +
+  scale_fill_distiller(palette = "Blues", direction = 1) +
+  theme_nfhs5()
+```
+
+# Package index
+
+## Setup
+
+Connect to the NFHS-5 DuckDB + Parquet backend
+
+- [`nfhs5_connect()`](https://saketkc.github.io/nfhs5/reference/nfhs5_connect.md)
+  : Connect to the NFHS-5 data directory
+- [`nfhs5_disconnect()`](https://saketkc.github.io/nfhs5/reference/nfhs5_disconnect.md)
+  : Disconnect from NFHS-5
+- [`nfhs5_build()`](https://saketkc.github.io/nfhs5/reference/nfhs5_build.md)
+  : Build NFHS-5 Parquet files and labels database from Stata DTA
+  sources
+
+## Data Access
+
+Query tables and pre-built analytical domains
+
+- [`nfhs5_table()`](https://saketkc.github.io/nfhs5/reference/nfhs5_table.md)
+  : Get a lazy tbl for a table or pre-joined view
+- [`nfhs5_tables()`](https://saketkc.github.io/nfhs5/reference/nfhs5_tables.md)
+  : List raw data tables
+- [`nfhs5_domain()`](https://saketkc.github.io/nfhs5/reference/nfhs5_domain.md)
+  : Get a pre-selected variable set for a research domain
+- [`nfhs5_domains()`](https://saketkc.github.io/nfhs5/reference/nfhs5_domains.md)
+  : List available research domains
+- [`nfhs5_views()`](https://saketkc.github.io/nfhs5/reference/nfhs5_views.md)
+  : List pre-joined views
+- [`nfhs5_cross()`](https://saketkc.github.io/nfhs5/reference/nfhs5_cross.md)
+  : Cross-table lazy tbl from variable names
+
+## Variable Discovery
+
+Search and browse variables and value labels
+
+- [`nfhs5_find()`](https://saketkc.github.io/nfhs5/reference/nfhs5_find.md)
+  : Search for variables by keyword
+- [`nfhs5_search_vars()`](https://saketkc.github.io/nfhs5/reference/nfhs5_search_vars.md)
+  : Search variable labels by keyword
+- [`nfhs5_codebook()`](https://saketkc.github.io/nfhs5/reference/nfhs5_codebook.md)
+  : Build a codebook tibble
+- [`nfhs5_render_codebook()`](https://saketkc.github.io/nfhs5/reference/nfhs5_render_codebook.md)
+  : Write an HTML codebook file
+- [`nfhs5_var_label()`](https://saketkc.github.io/nfhs5/reference/nfhs5_var_label.md)
+  : Look up the label for a variable
+- [`nfhs5_val_labels()`](https://saketkc.github.io/nfhs5/reference/nfhs5_val_labels.md)
+  : Look up value labels for a variable
+- [`nfhs5_decode()`](https://saketkc.github.io/nfhs5/reference/nfhs5_decode.md)
+  : Decode a numeric variable to its value labels
+- [`nfhs5_var_manifest()`](https://saketkc.github.io/nfhs5/reference/nfhs5_var_manifest.md)
+  : Variable manifest: all indicators, ready for embedding
+
+## Survey Analysis
+
+Create design-aware survey objects for weighted estimates and models
+
+- [`nfhs5_svydesign()`](https://saketkc.github.io/nfhs5/reference/nfhs5_svydesign.md)
+  : Create a survey design from NFHS-5 data
+
+## Geographic Grouping
+
+Group by state or district, attach map geometry
+
+- [`nfhs5_by_state()`](https://saketkc.github.io/nfhs5/reference/nfhs5_by_state.md)
+  : Group a tbl by state
+- [`nfhs5_by_district()`](https://saketkc.github.io/nfhs5/reference/nfhs5_by_district.md)
+  : Group a tbl by district (within state)
+- [`nfhs5_attach_geometry()`](https://saketkc.github.io/nfhs5/reference/nfhs5_attach_geometry.md)
+  : Attach NFHS-5 geometry to a summarised data frame
+
+## Date Utilities
+
+Convert DHS Century-Month Codes to calendar dates
+
+- [`nfhs5_cmc_year()`](https://saketkc.github.io/nfhs5/reference/nfhs5_cmc_year.md)
+  : Extract calendar year from a DHS century-month code
+- [`nfhs5_cmc_month()`](https://saketkc.github.io/nfhs5/reference/nfhs5_cmc_month.md)
+  : Extract calendar month from a DHS century-month code
+- [`nfhs5_cmc_date()`](https://saketkc.github.io/nfhs5/reference/nfhs5_cmc_date.md)
+  : Convert a DHS century-month code to a Date
+
+## Birth Sequence Analysis
+
+Tabulate child gender sequences by parity
+
+- [`nfhs5_birth_sequences()`](https://saketkc.github.io/nfhs5/reference/nfhs5_birth_sequences.md)
+  : Tabulate child gender sequences by parity
+
+## Visualization
+
+Theme, colour palettes, and ggplot2 scales for NFHS-5 plots
+
+- [`theme_nfhs5()`](https://saketkc.github.io/nfhs5/reference/theme_nfhs5.md)
+  : ggplot2 theme for NFHS-5 plots
+- [`nfhs5_colours`](https://saketkc.github.io/nfhs5/reference/nfhs5_colours.md)
+  : Colorblind-safe named colours for NFHS-5 plots
+- [`nfhs5_palettes`](https://saketkc.github.io/nfhs5/reference/nfhs5_palettes.md)
+  : Curated palettes for NFHS-5 visualisations
+- [`scale_fill_nfhs5()`](https://saketkc.github.io/nfhs5/reference/scale_fill_nfhs5.md)
+  : Discrete fill scale using the NFHS-5 qualitative palette
+- [`scale_colour_nfhs5()`](https://saketkc.github.io/nfhs5/reference/scale_colour_nfhs5.md)
+  : Discrete colour scale using the NFHS-5 qualitative palette
+- [`scale_fill_nfhs5_c()`](https://saketkc.github.io/nfhs5/reference/scale_fill_nfhs5_c.md)
+  : Continuous fill scale using an NFHS-5 sequential or diverging
+  palette
+- [`scale_colour_nfhs5_c()`](https://saketkc.github.io/nfhs5/reference/scale_colour_nfhs5_c.md)
+  : Continuous colour scale using an NFHS-5 sequential or diverging
+  palette
+- [`scale_fill_nfhs5_diverging()`](https://saketkc.github.io/nfhs5/reference/scale_fill_nfhs5_diverging.md)
+  : Diverging fill scale centered at a midpoint
+- [`scale_x_percent()`](https://saketkc.github.io/nfhs5/reference/scale_x_percent.md)
+  : Percentage-formatted x axis
+- [`scale_y_percent()`](https://saketkc.github.io/nfhs5/reference/scale_y_percent.md)
+  : Percentage-formatted y axis
+
+# Articles
+
+### All vignettes
+
+- [Anemia
+  Prevalence](https://saketkc.github.io/nfhs5/articles/anemia.md):
+- [Birth Month Seasonality: Children and
+  Parents](https://saketkc.github.io/nfhs5/articles/birth-month-seasonality.md):
+- [Birth
+  Patterns](https://saketkc.github.io/nfhs5/articles/birth-patterns.md):
+- [Child
+  malnutrition](https://saketkc.github.io/nfhs5/articles/child-malnutrition.md):
+- [Child
+  survival](https://saketkc.github.io/nfhs5/articles/child-survival.md):
+- [Fertility and
+  contraception](https://saketkc.github.io/nfhs5/articles/fertility-contraception.md):
+- [nfhs5 for Stata
+  Users](https://saketkc.github.io/nfhs5/articles/for-stata-users.md):
+- [Linking HCES diet expenditure with NFHS-5 health
+  outcomes](https://saketkc.github.io/nfhs5/articles/hces-diet-health.md):
+- [Marriage and adolescent
+  fertility](https://saketkc.github.io/nfhs5/articles/marriage-adolescent-fertility.md):
+- [Regression
+  Analysis](https://saketkc.github.io/nfhs5/articles/regression.md):
+- [Variable
+  discovery](https://saketkc.github.io/nfhs5/articles/variable-discovery.md):

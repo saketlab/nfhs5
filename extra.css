@@ -1,0 +1,172 @@
+/* nfhs5 pkgdown - extra.css
+   Minimal · Scholarly · Technical
+   Bootstrap 5, light + dark
+   ─────────────────────────────── */
+
+/* ── 1. Typography ────────────────────────────────── */
+
+body {
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  line-height: 1.72;
+}
+
+h1, h2, h3, h4 {
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+}
+
+h1 { font-weight: 700; }
+h2 { font-weight: 650; }
+h3 { font-weight: 600; }
+
+.page-header {
+  border-bottom: 1px solid var(--bs-border-color);
+  padding-bottom: 0.5rem;
+  margin-bottom: 1.5rem;
+}
+
+/* ── 2. Navbar ────────────────────────────────────── */
+
+.navbar {
+  padding-top: 0.55rem;
+  padding-bottom: 0.55rem;
+  box-shadow: 0 1px 0 var(--bs-border-color);
+  border-bottom: none !important;
+}
+
+.navbar-brand {
+  font-weight: 700;
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+}
+
+.nav-link {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+/* ── 3. Code blocks ───────────────────────────────── */
+
+pre, pre.sourceCode, div.sourceCode {
+  border: 1px solid var(--bs-border-color) !important;
+  border-radius: 0.25rem !important;
+  font-size: 0.84rem !important;
+  line-height: 1.55;
+}
+
+/* Inline code */
+p code, li code, td code, h1 code, h2 code, h3 code {
+  font-size: 0.84em;
+  padding: 0.1em 0.35em;
+  border-radius: 0.2rem;
+  background-color: var(--bs-secondary-bg);
+}
+
+/* Copy button positioning */
+.btn-copy-ex {
+  right: 0.4rem;
+  top: 0.4rem;
+}
+
+/* ── 4. Reference page ────────────────────────────── */
+
+.ref-index td {
+  vertical-align: top;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.9rem;
+}
+
+.ref-index .alias {
+  font-size: 0.85rem;
+  color: var(--bs-secondary-color);
+}
+
+.ref-index h2 {
+  font-size: 1rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 700;
+  color: var(--bs-secondary-color);
+  border-bottom: 1px solid var(--bs-border-color);
+  padding-bottom: 0.3rem;
+  margin-top: 2rem;
+}
+
+/* ── 5. Home page sidebar ─────────────────────────── */
+
+.template-home aside {
+  font-size: 0.875rem;
+}
+
+.template-home aside h2 {
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  font-weight: 700;
+  color: var(--bs-secondary-color);
+  border-bottom: 1px solid var(--bs-border-color);
+  padding-bottom: 0.25rem;
+  margin-top: 1.75rem;
+  margin-bottom: 0.75rem;
+}
+
+/* ── 6. Footer ────────────────────────────────────── */
+
+footer {
+  font-size: 0.8125rem;
+  opacity: 0.6;
+  margin-top: 4rem;
+  border-top: 1px solid var(--bs-border-color);
+  padding-top: 1.25rem;
+}
+
+/* ── 7. Articles / vignette index ─────────────────── */
+
+.template-article .page-header h1 {
+  font-size: 1.7rem;
+}
+
+/* ── 8. Dark mode ─────────────────────────────────── */
+
+[data-bs-theme="dark"] {
+  --bs-body-bg:        #0D1117;
+  --bs-body-color:     #CDD9E5;
+  --bs-secondary-bg:   #161B22;
+  --bs-tertiary-bg:    #1C2128;
+  --bs-border-color:   #30363D;
+  --bs-secondary-color: #8B949E;
+  --bs-code-color:     #79C0FF;
+}
+
+[data-bs-theme="dark"] .navbar {
+  background-color: #010409 !important;
+  box-shadow: 0 1px 0 #30363D;
+}
+
+[data-bs-theme="dark"] pre,
+[data-bs-theme="dark"] pre.sourceCode,
+[data-bs-theme="dark"] div.sourceCode {
+  background-color: #161B22 !important;
+  border-color: #30363D !important;
+}
+
+[data-bs-theme="dark"] p code,
+[data-bs-theme="dark"] li code,
+[data-bs-theme="dark"] td code {
+  background-color: rgba(110, 118, 129, 0.15);
+  color: #79C0FF;
+}
+
+[data-bs-theme="dark"] .page-header {
+  border-bottom-color: #30363D;
+}
+
+[data-bs-theme="dark"] footer {
+  border-top-color: #30363D;
+}
+
+[data-bs-theme="dark"] .template-home aside h2,
+[data-bs-theme="dark"] .ref-index h2 {
+  border-bottom-color: #30363D;
+}
