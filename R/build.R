@@ -15,23 +15,25 @@
 #' @return Invisibly returns `output_dir`.
 #' @export
 nfhs5_build <- function(
-    dta_root,
-    output_dir,
-    compression = "zstd",
-    tables = c("births", "children", "couples", "fieldworker",
-               "household", "household_member", "individual", "men")
+  dta_root,
+  output_dir,
+  compression = "zstd",
+  tables = c(
+    "births", "children", "couples", "fieldworker",
+    "household", "household_member", "individual", "men"
+  )
 ) {
   rlang::check_installed(c("haven", "arrow", "duckdb", "DBI"))
 
   dta_files <- list(
-    births           = file.path(dta_root, "Births",          "IABR7EFL.DTA"),
-    children         = file.path(dta_root, "Children",        "IAKR7EFL.DTA"),
-    couples          = file.path(dta_root, "Couples",         "IACR7EFL.DTA"),
-    fieldworker      = file.path(dta_root, "FieldWorker",     "IAFW7BFL.DTA"),
-    household        = file.path(dta_root, "Household",       "IAHR7EFL.DTA"),
+    births           = file.path(dta_root, "Births", "IABR7EFL.DTA"),
+    children         = file.path(dta_root, "Children", "IAKR7EFL.DTA"),
+    couples          = file.path(dta_root, "Couples", "IACR7EFL.DTA"),
+    fieldworker      = file.path(dta_root, "FieldWorker", "IAFW7BFL.DTA"),
+    household        = file.path(dta_root, "Household", "IAHR7EFL.DTA"),
     household_member = file.path(dta_root, "HouseholdMember", "IAPR7EFL.DTA"),
-    individual       = file.path(dta_root, "Individual",      "IAIR7EFL.DTA"),
-    men              = file.path(dta_root, "Men",             "IAMR7EFL.DTA")
+    individual       = file.path(dta_root, "Individual", "IAIR7EFL.DTA"),
+    men              = file.path(dta_root, "Men", "IAMR7EFL.DTA")
   )
 
   dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
@@ -40,7 +42,6 @@ nfhs5_build <- function(
   con <- DBI::dbConnect(duckdb::duckdb(), dbdir = labels_db)
   on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
 
-  # Create metadata tables up front
   DBI::dbExecute(con, "
     CREATE TABLE IF NOT EXISTS meta_variable_labels (
       table_name    VARCHAR,
@@ -59,20 +60,23 @@ nfhs5_build <- function(
 
   for (tbl in tables) {
     path <- dta_files[[tbl]]
-    if (!file.exists(path)) {
-      cli::cli_warn("Skipping {tbl}: {path} not found.")
-      next
-    }
-
     out_parquet <- file.path(output_dir, paste0(tbl, ".parquet"))
     cli::cli_progress_step("Reading {tbl} from {basename(path)}")
 
-    df <- haven::read_dta(path)
+    df <- tryCatch(
+      haven::read_dta(path),
+      error = function(e) {
+        cli::cli_warn("Skipping {tbl}: {e$message}")
+        NULL
+      }
+    )
+    if (is.null(df)) next
 
-    # --- variable labels ---
+    lower_names <- tolower(names(df))
+
     var_labels <- tibble::tibble(
-      table_name     = tbl,
-      variable       = tolower(names(df)),
+      table_name = tbl,
+      variable = lower_names,
       variable_label = vapply(df, function(col) {
         lbl <- attr(col, "label")
         if (is.null(lbl)) "" else as.character(lbl)
@@ -80,31 +84,30 @@ nfhs5_build <- function(
     )
     DBI::dbAppendTable(con, "meta_variable_labels", var_labels)
 
-    # --- value labels ---
-    val_rows <- lapply(names(df), function(col) {
-      lbls <- attr(df[[col]], "labels")
-      if (is.null(lbls) || length(lbls) == 0) return(NULL)
+    val_rows <- dplyr::bind_rows(lapply(seq_along(df), function(i) {
+      lbls <- attr(df[[i]], "labels")
+      if (is.null(lbls) || length(lbls) == 0) {
+        return(NULL)
+      }
       tibble::tibble(
         table_name = tbl,
-        variable   = tolower(col),
+        variable   = lower_names[[i]],
         value      = as.double(lbls),
         label      = names(lbls)
       )
-    })
-    val_rows <- do.call(rbind, Filter(Negate(is.null), val_rows))
-    if (!is.null(val_rows) && nrow(val_rows) > 0) {
+    }))
+    if (nrow(val_rows) > 0) {
       DBI::dbAppendTable(con, "meta_value_labels", val_rows)
     }
 
-    # --- strip haven attributes, lower-case names, write parquet ---
-    names(df) <- tolower(names(df))
-    df <- haven::zap_labels(df)
-    df <- haven::zap_label(df)
+    names(df) <- lower_names
+    df <- haven::zap_label(haven::zap_labels(df))
 
     cli::cli_progress_step("Writing {tbl}.parquet ({nrow(df)} rows, {ncol(df)} cols)")
     arrow::write_parquet(df, out_parquet, compression = compression)
     cli::cli_progress_done()
-    rm(df); gc(verbose = FALSE)
+    rm(df)
+    gc(verbose = FALSE)
   }
 
   cli::cli_alert_success("Done. Output in {output_dir}")

@@ -1,0 +1,201 @@
+---
+title: "Birth Month Seasonality: Children and Parents"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Birth Month Seasonality: Children and Parents}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse   = TRUE,
+  comment    = "#>",
+  fig.width  = 8,
+  fig.height = 4.5,
+  dpi        = 300,
+  out.width  = "100%"
+)
+```
+
+```{r packages}
+library(nfhs5)
+library(dplyr)
+library(ggplot2)
+
+con <- nfhs5_connect("~/data/nfhs5")
+```
+
+## Finding the right variables
+
+`nfhs5_find()` searches variable labels across all tables:
+
+```{r find-vars}
+nfhs5_find(con, "date of birth")
+```
+
+Three variables matter:
+
+- `b3` in `births`  - child's date of birth
+- `v011` in `individual`  - mother's date of birth
+- `mv011` in `men`  - father's date of birth
+
+All three are raw CMC integers. `nfhs5_val_labels()` returns 0 rows for each,
+so use `nfhs5_cmc_*()` rather than `nfhs5_decode()`.
+
+```{r confirm-cmc}
+nfhs5_val_labels(con, "b3", table = "births") # 0 rows: raw integer
+nfhs5_val_labels(con, "v011", table = "individual") # 0 rows: raw integer
+nfhs5_val_labels(con, "mv011", table = "men") # 0 rows: raw integer
+```
+
+## Collect birth months
+
+`b3`, `v011`, and `mv011` are CMC values. We normalise to percentage within
+each group so the three series are comparable despite different sample sizes
+(1.27M births, 724K mothers, 102K men).
+
+```{r collect}
+month_labels <- c(
+  "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+)
+
+child_months <- nfhs5_domain(con, "births", decode = FALSE) |>
+  select(b3) |>
+  collect() |>
+  mutate(month = nfhs5_cmc_month(b3)) |>
+  filter(!is.na(month)) |>
+  count(month) |>
+  mutate(pct = n / sum(n) * 100, group = "Children")
+
+mother_months <- nfhs5_table(con, "individual") |>
+  select(v011) |>
+  collect() |>
+  mutate(month = nfhs5_cmc_month(v011)) |>
+  filter(!is.na(month)) |>
+  count(month) |>
+  mutate(pct = n / sum(n) * 100, group = "Mothers")
+
+father_months <- nfhs5_table(con, "men") |>
+  select(mv011) |>
+  collect() |>
+  mutate(month = nfhs5_cmc_month(mv011)) |>
+  filter(!is.na(month)) |>
+  count(month) |>
+  mutate(pct = n / sum(n) * 100, group = "Fathers")
+
+births <- bind_rows(child_months, mother_months, father_months) |>
+  mutate(
+    month_label = factor(month_labels[month], levels = month_labels),
+    group       = factor(group, levels = c("Children", "Mothers", "Fathers"))
+  )
+```
+
+## National seasonality
+
+A uniform distribution would put 8.33 % in every month. The dashed line marks
+that baseline.
+
+```{r plot-national, fig.cap = "Birth month distribution for children, mothers, and fathers. Dashed line = uniform 8.33 % (12 equal months)."}
+ggplot(births, aes(x = month_label, y = pct, colour = group, group = group)) +
+  geom_hline(
+    yintercept = 100 / 12, linetype = "dashed",
+    colour = "#aaaaaa", linewidth = 0.5
+  ) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2.5, shape = 21, fill = "white", stroke = 1.4) +
+  scale_colour_manual(values = nfhs5_colours) +
+  scale_y_continuous(
+    labels = scales::label_number(suffix = "%"),
+    expand = expansion(mult = c(0.04, 0.06))
+  ) +
+  labs(
+    x = NULL,
+    y = "Share of births (%)",
+    title = "Birth month seasonality, NFHS-5",
+    caption = paste0(
+      "Source: NFHS-5 (2019-21)  |  ",
+      "Children n=", scales::comma(sum(child_months$n)),
+      "  Mothers n=", scales::comma(sum(mother_months$n)),
+      "  Fathers n=", scales::comma(sum(father_months$n))
+    )
+  ) +
+  theme_nfhs5()
+```
+
+## Deviation from uniform
+
+The seasonal signal is clearer when you plot percentage-point deviation from 8.33 %.
+
+```{r plot-deviation, fig.cap = "Percentage-point deviation from a uniform monthly distribution (8.33 %). Blue bars = surplus months; orange bars = deficit months.", fig.height = 6.5}
+uniform <- 100 / 12
+
+ggplot(births, aes(
+  x    = month_label,
+  y    = pct - uniform,
+  fill = pct - uniform > 0
+)) +
+  geom_col(width = 0.72, show.legend = FALSE) +
+  geom_hline(yintercept = 0, linewidth = 0.4, colour = "#333333") +
+  facet_wrap(~group, ncol = 1, strip.position = "left") +
+  scale_fill_manual(values = c("TRUE" = nfhs5_colours[["Urban"]], "FALSE" = nfhs5_colours[["Mothers"]])) +
+  scale_y_continuous(
+    labels = scales::label_number(suffix = "%", style_positive = "plus"),
+    expand = expansion(mult = c(0.06, 0.06))
+  ) +
+  labs(
+    x       = NULL,
+    y       = "pp vs. uniform (8.33%)",
+    title   = "Seasonal birth surplus/deficit, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21)"
+  ) +
+  theme_nfhs5() +
+  theme(strip.placement = "outside")
+```
+
+## Children's birth months by state
+
+```{r state-heatmap, fig.height = 8.5, fig.width = 9, fig.cap = "Heatmap of children's monthly births by state. Colour intensity shows each state's share of births in that month; warmer = more births."}
+state_months <- nfhs5_domain(con, "births", decode = FALSE) |>
+  select(v024, b3) |>
+  collect() |>
+  mutate(month = nfhs5_cmc_month(b3)) |>
+  filter(!is.na(month)) |>
+  nfhs5_decode(con, v024, table = "individual") |>
+  count(v024_label, month) |>
+  group_by(v024_label) |>
+  mutate(pct = n / sum(n) * 100) |>
+  ungroup() |>
+  mutate(month_label = factor(month_labels[month], levels = month_labels))
+
+ggplot(state_months, aes(x = month_label, y = v024_label, fill = pct)) +
+  geom_tile(colour = "white", linewidth = 0.5) +
+  scale_fill_distiller(
+    palette = "YlOrRd",
+    direction = 1,
+    name = "% of state\nbirths",
+    labels = scales::label_number(suffix = "%"),
+    guide = guide_colourbar(
+      barwidth = 0.7,
+      barheight = 10,
+      ticks.linewidth = 0.4
+    )
+  ) +
+  labs(
+    x       = NULL,
+    y       = NULL,
+    title   = "Children's birth month by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21)"
+  ) +
+  theme_nfhs5(base_size = 10) +
+  theme(
+    axis.text.y     = element_text(size = 8),
+    panel.grid      = element_blank(),
+    legend.position = "right"
+  )
+```
+
+```{r disconnect}
+nfhs5_disconnect(con)
+```

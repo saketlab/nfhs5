@@ -1,0 +1,171 @@
+---
+title: "Fertility and contraception"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Fertility and contraception}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 9,
+  fig.height = 5.5,
+  dpi = 150,
+  out.width = "100%"
+)
+```
+
+The `reproductive_health` domain exposes four core family-planning variables:
+children ever born (`v201`), current contraceptive method (`v312`), unmet need
+(`v626a`), and current pregnancy status (`v213`).
+
+```{r packages}
+library(nfhs5)
+library(dplyr)
+library(ggplot2)
+library(survey)
+
+con <- nfhs5_connect("~/data/nfhs5")
+```
+
+## Variables
+
+```{r find-vars}
+nfhs5_find(con, "children ever born")
+nfhs5_var_label(con, "v012", table = "individual") # respondent's current age
+nfhs5_val_labels(con, "v312", table = "individual")
+nfhs5_val_labels(con, "v626a", table = "individual")
+```
+
+## Children ever born by age group
+
+```{r ceb}
+rh <- nfhs5_domain(con, "reproductive_health", decode = FALSE) |>
+  filter(v012 >= 15, v201 >= 0) |>
+  collect() |>
+  mutate(
+    age_grp = cut(v012,
+      breaks = c(15, 20, 25, 30, 35, 40, 45, 50),
+      right  = FALSE,
+      labels = c("15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49")
+    ),
+    method = case_when(
+      v312 %in% c(1:7, 11, 13, 14) ~ "Modern",
+      v312 %in% c(8, 9, 10) ~ "Traditional",
+      v312 == 0 ~ "None",
+      TRUE ~ NA_character_
+    ),
+    unmet = as.integer(v626a %in% 1:2),
+    modern = as.integer(v312 %in% c(1:7, 11, 13, 14)),
+    demand_denom = as.integer(v626a %in% 1:4 | modern == 1L)
+  )
+
+design <- nfhs5_svydesign(rh)
+
+ceb_age <- svyby(~v201, ~age_grp, design, svymean, na.rm = TRUE)
+ceb_age
+```
+
+```{r ceb-plot, fig.height = 4, fig.cap = "Mean children ever born by age group, NFHS-5."}
+as.data.frame(ceb_age) |>
+  ggplot(aes(x = age_grp, y = v201)) +
+  geom_col(fill = nfhs5_colours[["Urban"]], width = 0.65) +
+  geom_errorbar(aes(ymin = v201 - 1.96 * se, ymax = v201 + 1.96 * se),
+    width = 0.25, linewidth = 0.6
+  ) +
+  labs(
+    x = "Age group", y = "Mean children ever born",
+    title = "Cumulative fertility by age group, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). Error bars: 95% CI."
+  ) +
+  theme_nfhs5()
+```
+
+## Contraceptive prevalence rate
+
+Modern methods: pill, IUD, injections, diaphragm, male condom, female
+sterilization, male sterilization, implants. Traditional: periodic abstinence,
+withdrawal, other traditional.
+
+```{r cpr}
+cpr <- svyby(~modern, ~v024, design, svymean, na.rm = TRUE) |>
+  as_tibble() |>
+  rename(cpr = modern) |>
+  nfhs5_decode(con, v024, table = "individual") |>
+  arrange(cpr)
+```
+
+```{r cpr-bar, fig.height = 7, fig.cap = "Modern contraceptive prevalence rate by state."}
+ggplot(cpr, aes(x = reorder(v024_label, cpr), y = cpr * 100)) +
+  geom_col(fill = nfhs5_colours[["Urban"]], width = 0.7) +
+  geom_errorbar(
+    aes(ymin = (cpr - 1.96 * se) * 100, ymax = (cpr + 1.96 * se) * 100),
+    width = 0.4, linewidth = 0.5
+  ) +
+  coord_flip() +
+  scale_y_continuous(
+    labels = scales::label_number(suffix = "%"),
+    expand = expansion(mult = c(0, 0.08))
+  ) +
+  labs(
+    x = NULL, y = "Modern CPR (%)",
+    title = "Modern contraceptive prevalence by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). Error bars: 95% CI."
+  ) +
+  theme_nfhs5(base_size = 10)
+```
+
+## Method mix
+
+```{r method-mix, fig.height = 4, fig.cap = "Contraceptive method mix, currently married women using any method."}
+method_labels <- c(
+  "1" = "Pill", "2" = "IUD", "3" = "Injections",
+  "5" = "Male condom", "6" = "Female sterilization",
+  "7" = "Male sterilization", "8" = "Periodic abstinence",
+  "9" = "Withdrawal", "11" = "Implants"
+)
+
+rh |>
+  filter(v312 %in% as.integer(names(method_labels))) |>
+  mutate(method_lbl = method_labels[as.character(v312)]) |>
+  count(method_lbl, wt = v005 / 1e6) |>
+  mutate(pct = n / sum(n) * 100) |>
+  ggplot(aes(x = reorder(method_lbl, pct), y = pct)) +
+  geom_col(fill = nfhs5_colours[["Rural"]], width = 0.7) +
+  coord_flip() +
+  scale_y_continuous(labels = scales::label_number(suffix = "%")) +
+  labs(
+    x = NULL, y = "Share of users (%)",
+    title = "Method mix among contraceptive users, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). Weighted."
+  ) +
+  theme_nfhs5()
+```
+
+## Unmet need
+
+`v626a` codes 1 and 2 are unmet need for spacing and limiting respectively.
+Total unmet need = `v626a %in% 1:2`. SDG 3.7.1 tracks demand satisfied with
+modern methods = modern CPR / (modern CPR + unmet need).
+
+```{r unmet}
+national_unmet <- svymean(~unmet, design, na.rm = TRUE)
+national_unmet
+```
+
+```{r demand-satisfied}
+state_ds <- svyby(~ modern + unmet, ~v024, design, svymean, na.rm = TRUE) |>
+  as_tibble() |>
+  rename(cpr_m = modern, se_m = se.modern, unmet_prev = unmet, se_u = se.unmet) |>
+  mutate(demand_satisfied = cpr_m / (cpr_m + unmet_prev) * 100) |>
+  nfhs5_decode(con, v024, table = "individual")
+
+head(arrange(state_ds, demand_satisfied))
+```
+
+```{r disconnect}
+nfhs5_disconnect(con)
+```

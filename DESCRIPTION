@@ -10,7 +10,7 @@ Description: Provides a lightweight interface to NFHS-5 (National Family Health
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.2
+RoxygenNote: 7.3.3
 Imports:
     DBI,
     duckdb,
@@ -20,7 +20,16 @@ Imports:
     haven,
     tibble,
     rlang,
-    cli
+    cli,
+    ggplot2
 Suggests:
-    testthat (>= 3.0.0)
+    sf,
+    survey,
+    DT,
+    scales,
+    patchwork,
+    broom,
+    tidyr,
+    testthat (>= 3.0.0),
+    withr
 Config/testthat/edition: 3

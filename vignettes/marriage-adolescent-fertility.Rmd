@@ -1,0 +1,191 @@
+---
+title: "Marriage and adolescent fertility"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Marriage and adolescent fertility}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 9,
+  fig.height = 5.5,
+  dpi = 150,
+  out.width = "100%"
+)
+```
+
+Child marriage (before age 18) is SDG indicator 5.3.1. Adolescent fertility
+(any birth among women aged 15-19) tracks SDG 3.7.2. Both are computed
+directly from the `marriage` domain using the CMC date helpers.
+
+```{r packages}
+library(nfhs5)
+library(dplyr)
+library(ggplot2)
+library(survey)
+
+con <- nfhs5_connect("~/data/nfhs5")
+```
+
+## Variables
+
+```{r find-vars}
+nfhs5_find(con, "age at first cohabitation")
+nfhs5_var_label(con, "v501", table = "individual") # current marital status
+nfhs5_val_labels(con, "v501", table = "individual")
+nfhs5_var_label(con, "v508", table = "individual")
+nfhs5_var_label(con, "v011", table = "individual")
+```
+
+`v511` is age at first cohabitation already expressed in years. `v508` and
+`v011` are CMC integers; their difference divided by 12 gives age at marriage
+in years (used for women married after age 10 where `v511` may be truncated).
+
+## Age at first marriage
+
+```{r age-marriage}
+mar <- nfhs5_domain(con, "marriage", decode = FALSE) |>
+  filter(v501 %in% 1:5, !is.na(v511), v511 < 50) |>
+  collect() |>
+  mutate(child_marriage = as.integer(v511 < 18 & v511 > 0))
+
+design <- nfhs5_svydesign(mar)
+svymean(~v511, design, na.rm = TRUE)
+```
+
+```{r median-by-state}
+state_age <- svyby(~v511, ~v024, design, svymean, na.rm = TRUE) |>
+  as_tibble() |>
+  nfhs5_decode(con, v024, table = "individual") |>
+  arrange(v511)
+
+head(state_age, 8)
+```
+
+## Child marriage (SDG 5.3.1)
+
+`v511` records age at first cohabitation in single years. Women who were
+married before age 18 are identified with `v511 < 18`.
+
+```{r child-marriage}
+svymean(~child_marriage, design, na.rm = TRUE)
+```
+
+```{r child-marriage-state, fig.height = 7, fig.cap = "Child marriage prevalence (married before age 18) by state."}
+cm_state <- svyby(~child_marriage, ~v024, design, svymean, na.rm = TRUE) |>
+  as_tibble() |>
+  mutate(pct = child_marriage * 100, se_pct = se * 100) |>
+  nfhs5_decode(con, v024, table = "individual")
+
+ggplot(cm_state, aes(x = reorder(v024_label, pct), y = pct)) +
+  geom_col(fill = nfhs5_colours[["Mothers"]], width = 0.7) +
+  geom_errorbar(
+    aes(ymin = pct - 1.96 * se_pct, ymax = pct + 1.96 * se_pct),
+    width = 0.4, linewidth = 0.5
+  ) +
+  coord_flip() +
+  scale_y_continuous(
+    labels = scales::label_number(suffix = "%"),
+    expand = expansion(mult = c(0, 0.1))
+  ) +
+  labs(
+    x = NULL, y = "% married before age 18",
+    title = "Child marriage prevalence by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). SDG 5.3.1."
+  ) +
+  theme_nfhs5(base_size = 10)
+```
+
+## State map
+
+```{r child-marriage-map, message = FALSE, fig.cap = "Child marriage prevalence by state."}
+map_sf <- nfhs5_attach_geometry(cm_state, level = "state")
+
+ggplot(map_sf) +
+  geom_sf(aes(fill = pct), colour = "white", linewidth = 0.3) +
+  scale_fill_nfhs5_c("sequential_warm",
+    name = "% married\nbefore 18",
+    na.value = "grey90"
+  ) +
+  labs(
+    title   = "Child marriage by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). SDG 5.3.1."
+  ) +
+  theme_nfhs5() +
+  theme(
+    axis.text = element_blank(), axis.title = element_blank(),
+    panel.grid = element_blank()
+  )
+```
+
+## Adolescent fertility (SDG 3.7.2)
+
+Among women aged 15-19, the share who have had at least one birth.
+
+```{r adolescent}
+adol <- nfhs5_table(con, "individual") |>
+  filter(v012 %in% 15:19) |>
+  select(v012, v201, v024, v025, v005, v021, v022) |>
+  collect() |>
+  mutate(any_birth = as.integer(v201 >= 1L))
+
+design_adol <- nfhs5_svydesign(adol)
+svymean(~any_birth, design_adol, na.rm = TRUE)
+```
+
+```{r adolescent-state, fig.height = 7, fig.cap = "Share of women aged 15-19 with at least one birth, by state."}
+adol_state <- svyby(~any_birth, ~v024, design_adol, svymean, na.rm = TRUE) |>
+  as_tibble() |>
+  mutate(pct = any_birth * 100, se_pct = se * 100) |>
+  nfhs5_decode(con, v024, table = "individual")
+
+ggplot(adol_state, aes(x = reorder(v024_label, pct), y = pct)) +
+  geom_col(fill = nfhs5_colours[["Rural"]], width = 0.7) +
+  geom_errorbar(
+    aes(ymin = pct - 1.96 * se_pct, ymax = pct + 1.96 * se_pct),
+    width = 0.4, linewidth = 0.5
+  ) +
+  coord_flip() +
+  scale_y_continuous(
+    labels = scales::label_number(suffix = "%"),
+    expand = expansion(mult = c(0, 0.1))
+  ) +
+  labs(
+    x = NULL, y = "% with any birth",
+    title = "Adolescent fertility by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). Women aged 15-19. SDG 3.7.2."
+  ) +
+  theme_nfhs5(base_size = 10)
+```
+
+## Urban-rural gap
+
+```{r urban-rural, fig.cap = "Child marriage and adolescent fertility: urban vs rural gap by state."}
+ur_cm <- svyby(~child_marriage, ~ v024 + v025, design, svymean, na.rm = TRUE) |>
+  as_tibble() |>
+  mutate(pct = child_marriage * 100) |>
+  nfhs5_decode(con, v025, table = "individual") |>
+  nfhs5_decode(con, v024, table = "individual")
+
+ggplot(ur_cm, aes(x = reorder(v024_label, pct), y = pct, colour = v025_label)) +
+  geom_point(size = 2.5) +
+  geom_line(aes(group = v024_label), colour = "grey70", linewidth = 0.5) +
+  coord_flip() +
+  scale_colour_manual(values = nfhs5_colours[c("Urban", "Rural")]) +
+  scale_y_continuous(labels = scales::label_number(suffix = "%")) +
+  labs(
+    x = NULL, y = "% married before age 18",
+    colour = NULL,
+    title = "Child marriage: urban vs rural gap by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21)."
+  ) +
+  theme_nfhs5(base_size = 10)
+```
+
+```{r disconnect}
+nfhs5_disconnect(con)
+```

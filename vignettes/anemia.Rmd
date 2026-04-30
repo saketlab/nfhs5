@@ -1,0 +1,285 @@
+---
+title: "Anemia Prevalence"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Anemia Prevalence}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 9,
+  fig.height = 5,
+  dpi = 150,
+  out.width = "100%"
+)
+```
+
+NFHS-5 measured hemoglobin in all interviewed women. The `anemia` domain exposes the key variables.
+
+```{r connect}
+library(nfhs5)
+library(dplyr)
+library(ggplot2)
+library(tidyr)
+
+con <- nfhs5_connect("~/data/nfhs5")
+```
+
+## Finding the variables
+
+```{r find-vars}
+nfhs5_find(con, "anemia")
+```
+
+`v457` is the anemia level. Check its coding before writing any filters:
+
+```{r val-labels}
+nfhs5_val_labels(con, "v457", table = "individual")
+```
+
+Code 4 is "not anemic"; codes 3, 2, 1 are mild, moderate, and severe. Code 5 or higher means the test was not done. The analysis uses `v457 %in% 1:4` to restrict to women who were tested.
+
+## National distribution
+
+```{r national}
+national <- nfhs5_domain(con, "anemia", decode = FALSE) |>
+  filter(v457 %in% 1:4) |>
+  count(v457) |>
+  collect() |>
+  nfhs5_decode(con, v457, table = "individual") |>
+  mutate(pct = n / sum(n) * 100)
+
+national
+```
+
+```{r national-plot, fig.height = 3.5, fig.cap = "National anemia distribution, women 15-49, NFHS-5."}
+ggplot(national, aes(x = v457_label, y = pct, fill = v457_label)) +
+  geom_col(width = 0.6, show.legend = FALSE) +
+  scale_fill_manual(values = nfhs5_colours[c("not anemic", "mild", "moderate", "severe")]) +
+  scale_y_continuous(labels = scales::label_number(suffix = "%")) +
+  labs(x = NULL, y = NULL, title = "Anemia distribution, NFHS-5") +
+  theme_nfhs5()
+```
+
+## By state
+
+```{r by-state}
+state_anemia <- nfhs5_domain(con, "anemia", decode = FALSE) |>
+  filter(v457 %in% 1:4) |>
+  group_by(v024) |>
+  summarise(
+    pct_anemic = mean(as.integer(v457 < 4L), na.rm = TRUE) * 100,
+    n          = n(),
+    .groups    = "drop"
+  ) |>
+  collect() |>
+  nfhs5_decode(con, v024, table = "individual")
+```
+
+```{r state-bar, fig.height = 7, fig.cap = "Anemia prevalence (any severity) among women 15-49, by state."}
+ggplot(state_anemia, aes(x = reorder(v024_label, pct_anemic), y = pct_anemic)) +
+  geom_col(fill = nfhs5_colours[["Mothers"]], width = 0.7) +
+  geom_text(aes(label = sprintf("%.0f%%", pct_anemic)),
+    hjust = -0.15, size = 2.8
+  ) +
+  coord_flip() +
+  scale_y_continuous(
+    labels = scales::label_number(suffix = "%"),
+    expand = expansion(mult = c(0, 0.12))
+  ) +
+  labs(
+    x = NULL, y = "% with any anemia",
+    title = "Anemia prevalence by state, NFHS-5"
+  ) +
+  theme_nfhs5(base_size = 10)
+```
+
+## State map
+
+```{r state-map, message = FALSE, fig.cap = "Anemia prevalence by state. Darker = higher prevalence."}
+map_sf <- nfhs5_attach_geometry(state_anemia, level = "state")
+
+ggplot(map_sf) +
+  geom_sf(aes(fill = pct_anemic), colour = "white", linewidth = 0.3) +
+  scale_fill_nfhs5_c("sequential_warm", name = "% anemic", na.value = "grey90") +
+  labs(
+    title = "Anemia prevalence by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21)"
+  ) +
+  theme_nfhs5() +
+  theme(
+    axis.text = element_blank(), axis.title = element_blank(),
+    panel.grid = element_blank()
+  )
+```
+
+## District map
+
+Districts show within-state variation that state averages hide. Without district boundary strokes, ~700 polygon edges don't crowd out the fill gradient. White state lines restore geographic context.
+
+```{r by-district}
+dist_anemia <- nfhs5_domain(con, "anemia", decode = FALSE) |>
+  filter(v457 %in% 1:4) |>
+  group_by(sdist, v024) |>
+  summarise(
+    pct_anemic = mean(as.integer(v457 < 4L), na.rm = TRUE) * 100,
+    n          = n(),
+    .groups    = "drop"
+  ) |>
+  filter(n >= 25) |>
+  collect()
+```
+
+```{r district-map, message = FALSE, fig.width = 8, fig.height = 9, fig.cap = "Anemia prevalence by district. State boundaries (white) provide geographic context; districts with fewer than 25 tested women are grey."}
+map_dist <- nfhs5_attach_geometry(dist_anemia, level = "district")
+state_sf <- nfhs5_attach_geometry(dplyr::distinct(dist_anemia, v024), level = "state")
+
+ggplot(map_dist) +
+  geom_sf(aes(fill = pct_anemic), colour = NA) +
+  geom_sf(data = state_sf, fill = NA, colour = "white", linewidth = 0.4) +
+  scale_fill_nfhs5_c(
+    "sequential_warm",
+    name     = "% anemic",
+    na.value = "grey90"
+  ) +
+  labs(
+    title   = "Anemia prevalence by district, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). Districts with n < 25 shown in grey."
+  ) +
+  theme_nfhs5() +
+  theme(
+    axis.text = element_blank(),
+    axis.title = element_blank(),
+    panel.grid = element_blank(),
+    legend.position = "right",
+    legend.key.height = unit(2.5, "lines")
+  )
+```
+
+## By wealth and residence
+
+```{r wealth-residence}
+wealth_res <- nfhs5_domain(con, "anemia", decode = FALSE) |>
+  filter(v457 %in% 1:4, v190 %in% 1:5, v025 %in% 1:2) |>
+  group_by(v190, v025) |>
+  summarise(
+    pct_anemic = mean(as.integer(v457 < 4L), na.rm = TRUE) * 100,
+    .groups = "drop"
+  ) |>
+  collect() |>
+  nfhs5_decode(con, v190, table = "individual") |>
+  nfhs5_decode(con, v025, table = "individual")
+```
+
+```{r wealth-plot, fig.cap = "Anemia prevalence by wealth quintile and residence type."}
+ggplot(
+  wealth_res,
+  aes(
+    x = v190_label, y = pct_anemic, fill = v025_label,
+    group = v025_label
+  )
+) +
+  geom_col(position = "dodge", width = 0.65) +
+  scale_fill_manual(values = nfhs5_colours[c("Urban", "Rural")]) +
+  scale_y_continuous(labels = scales::label_number(suffix = "%")) +
+  labs(
+    x = NULL, y = "% with any anemia",
+    title = "Anemia by wealth quintile and residence, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21)"
+  ) +
+  theme_nfhs5()
+```
+
+## Severity breakdown by wealth
+
+```{r severity-wealth}
+severity_wealth <- nfhs5_domain(con, "anemia", decode = FALSE) |>
+  filter(v457 %in% 1:4, v190 %in% 1:5) |>
+  group_by(v190, v457) |>
+  summarise(n = n(), .groups = "drop") |>
+  collect() |>
+  nfhs5_decode(con, v190, table = "individual") |>
+  nfhs5_decode(con, v457, table = "individual") |>
+  group_by(v190_label) |>
+  mutate(pct = n / sum(n) * 100) |>
+  filter(v457 < 4L) # exclude "not anemic" (code 4) from the stacked bars
+```
+
+```{r severity-plot, fig.cap = "Anemia severity by wealth quintile (anemic women only, stacked by severity)."}
+ggplot(
+  severity_wealth,
+  aes(x = v190_label, y = pct, fill = v457_label)
+) +
+  geom_col(width = 0.65) +
+  scale_fill_manual(values = nfhs5_colours[c("mild", "moderate", "severe")]) +
+  scale_y_continuous(labels = scales::label_number(suffix = "%")) +
+  labs(
+    x = NULL, y = "% of all women",
+    fill = "Severity",
+    title = "Anemia severity by wealth quintile, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21)"
+  ) +
+  theme_nfhs5()
+```
+
+## Health equity: concentration index
+
+The concentration index (CI) quantifies how much anemia is concentrated among
+poorer women. It ranges from −1 (entirely among the poorest) to +1 (entirely
+among the richest).
+
+```{r ci-var}
+nfhs5_var_label(con, "v191", table = "individual") # continuous wealth factor score
+```
+
+```{r concentration-index}
+ci_data <- nfhs5_domain(con, "anemia", decode = FALSE) |>
+  filter(v457 %in% 1:4, !is.na(v191)) |>
+  select(v191, v457, v005, v021, v022) |>
+  collect() |>
+  mutate(anemic = as.integer(v457 < 4L)) |>
+  arrange(v191) |>
+  mutate(rank = (seq_along(v191) - 0.5) / n())
+
+wmean_anemic <- weighted.mean(ci_data$anemic, ci_data$v005)
+ci <- 2 * cov(ci_data$rank, ci_data$anemic * ci_data$v005 / mean(ci_data$v005)) /
+  wmean_anemic
+round(ci, 4)
+```
+
+A negative CI confirms anemia is concentrated among poorer women. The
+concentration curve plots cumulative anemia share against cumulative
+population share ranked by wealth.
+
+```{r concentration-curve, fig.height = 4.5, fig.cap = "Concentration curve for anemia. The curve below the diagonal means anemia is more common among poorer women."}
+lorenz <- ci_data |>
+  arrange(v191) |>
+  mutate(
+    cum_pop    = cumsum(v005 / 1e6) / sum(v005 / 1e6),
+    cum_anemia = cumsum(anemic * v005 / 1e6) / sum(anemic * v005 / 1e6)
+  )
+
+ggplot(lorenz, aes(x = cum_pop, y = cum_anemia)) +
+  geom_abline(
+    slope = 1, intercept = 0, linetype = "dashed",
+    colour = "#aaaaaa", linewidth = 0.5
+  ) +
+  geom_line(colour = nfhs5_colours[["Mothers"]], linewidth = 1) +
+  scale_x_continuous(labels = scales::label_percent()) +
+  scale_y_continuous(labels = scales::label_percent()) +
+  labs(
+    x       = "Cumulative population share (poorest to richest)",
+    y       = "Cumulative anemia share",
+    title   = paste0("Concentration curve for anemia (CI = ", round(ci, 3), "), NFHS-5"),
+    caption = "Source: NFHS-5 (2019-21). Ranked by v191 wealth factor score."
+  ) +
+  theme_nfhs5()
+```
+
+```{r disconnect}
+nfhs5_disconnect(con)
+```

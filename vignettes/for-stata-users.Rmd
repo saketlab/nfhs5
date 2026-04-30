@@ -1,0 +1,279 @@
+---
+title: "nfhs5 for Stata Users"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{nfhs5 for Stata Users}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  eval = TRUE
+)
+```
+
+Stata handles DHS labeled data well. `svyset` is one line. `svy: logit` just
+works.
+
+## Why switch?
+
+The NFHS-5 Individual Recode DTA file is about 2 GB. Loading it in Stata ties
+up that RAM for the whole session. nfhs5 stores the data as Parquet and queries
+it through DuckDB, pulling only the columns and rows you request. A typical
+anemia query collects under 20 MB from the full 1.27M-row file.
+
+nfhs5 also stores variable and value labels in a metadata database, so
+`nfhs5_val_labels(con, "v457")` replaces opening the codebook PDF.
+
+Stata requires a paid license. R is free.
+
+---
+
+## Side-by-side: common tasks
+
+### Load data
+
+#### Stata
+
+```stata
+use "~/data/IAIR7EFL.DTA", clear
+```
+
+The full 2 GB file loads into RAM. To add births data you merge.
+
+#### nfhs5
+
+```{r}
+library(nfhs5)
+library(survey)
+library(ggplot2)
+con <- nfhs5_connect("~/data/nfhs5")
+```
+
+All tables are lazy DuckDB views. Nothing loads until you call `collect()`. You
+never write a merge; pre-built views like `mother_birth` join individual to
+births on connect.
+
+---
+
+### Find a variable
+
+#### Stata
+
+```stata
+lookfor anemia
+```
+
+Searches labels in memory. You need the right file loaded first.
+
+#### nfhs5
+
+```{r}
+nfhs5_find(con, "anemia")
+```
+
+Searches all tables at once, regardless of what is loaded.
+
+---
+
+### Check value labels
+
+#### Stata
+
+```stata
+label list V457
+```
+
+You need the file loaded first.
+
+#### nfhs5
+
+```{r}
+nfhs5_val_labels(con, "v457", table = "individual")
+```
+
+Works any time. No file needs to be in memory.
+
+---
+
+### Set up the survey design
+
+NFHS-5 is a stratified two-stage cluster sample. In Stata you configure
+`svyset` once per session. In nfhs5, one function call handles it.
+
+#### Stata
+
+```stata
+svyset caseid [pweight=v005], psu(v021) strata(v022) singleunit(centered)
+```
+
+#### nfhs5
+
+```{r, eval = FALSE}
+design <- nfhs5_svydesign(df) # df must contain v005, v021, v022
+```
+
+`nfhs5_svydesign()` sets `ids = ~v021`, `strata = ~v022`, and
+`weights = ~I(v005 / 1e6)`. It also sets `nest = TRUE`, which matters: PSU IDs
+restart at 1 within each stratum (state x urban/rural), so without it, the
+design assigns PSUs across strata incorrectly.
+
+Every `nfhs5_domain()` result already includes `v005`, `v021`, and `v022`.
+
+---
+
+### Weighted prevalence
+
+#### Stata
+
+```stata
+gen anemic = (v457 < 4) if v457 >= 1 & v457 <= 4
+svy: mean anemic
+```
+
+#### nfhs5
+
+```{r}
+anemia <- nfhs5_table(con, "individual") |>
+  dplyr::select(v024, v025, v106, v190, v457, v012, v005, v021, v022) |>
+  dplyr::filter(v457 %in% 1:4) |>
+  dplyr::collect() |>
+  dplyr::mutate(anemic = as.integer(v457 < 4L))
+
+design <- nfhs5_svydesign(anemia)
+svymean(~anemic, design)
+```
+
+---
+
+### Weighted prevalence by subgroup
+
+#### Stata
+
+```stata
+svy: mean anemic, over(v106)
+```
+
+#### nfhs5
+
+```{r}
+svyby(~anemic, ~v106, design, svymean)
+```
+
+---
+
+### Survey-weighted logistic regression
+
+#### Stata
+
+```stata
+svy: logit anemic i.v106 i.v190 i.v025 v012
+```
+
+#### nfhs5
+
+```{r}
+fit <- svyglm(
+  anemic ~ factor(v106) + factor(v190) + factor(v025) + v012,
+  design = design,
+  family = quasibinomial()
+)
+summary(fit)
+```
+
+Use `quasibinomial()` rather than `binomial()`. The design effect inflates
+variance beyond what a pure binomial model assumes. Stata's `svy: logit` makes
+the same adjustment internally.
+
+---
+
+## What nfhs5 does that Stata does not
+
+### Query without loading
+
+DuckDB reads only the columns you select and applies your `filter()` before
+pulling anything into R. Aggregating anemia prevalence by state touches maybe
+10 columns out of several hundred and returns a 36-row summary.
+
+```{r}
+anemia_state <- nfhs5_domain(con, "anemia", decode = FALSE) |>
+  dplyr::filter(v457 %in% 1:4) |>
+  dplyr::group_by(v024) |>
+  dplyr::summarise(pct_anemic = mean(as.integer(v457 < 4L)) * 100) |>
+  dplyr::collect()
+```
+
+### District maps
+
+`nfhs5_attach_geometry()` joins pre-matched NFHS-5 district boundaries to any
+summarised data frame and returns an `sf` object for `ggplot2::geom_sf()`.
+
+```{r}
+map_sf <- nfhs5_attach_geometry(anemia_state, level = "state")
+
+ggplot2::ggplot(map_sf) +
+  ggplot2::geom_sf(aes(fill = pct_anemic), colour = "white", linewidth = 0.3) +
+  scale_fill_nfhs5_c("sequential_warm", name = "% anemic") +
+  theme_nfhs5()
+```
+
+Stata can produce maps but requires manual shapefile management and external
+plugins. The join between NFHS district codes and geographic boundaries has to
+be done by hand.
+
+### Gender sequence analysis
+
+Detecting sex-selective stopping behaviour requires looping over each woman's
+birth history. `nfhs5_birth_sequences()` does it in one call across all 1.27M
+birth records.
+
+```{r}
+seqs <- nfhs5_birth_sequences(con, by = "state")
+
+# Parity-2 families ending on a girl, by state
+seqs |>
+  dplyr::filter(parity == 2, sequence == "FF") |>
+  dplyr::arrange(desc(n))
+```
+
+### Reproducible reports
+
+R Markdown and Quarto produce self-contained HTML or PDF documents with
+embedded code and plots. Every collaborator runs the same file and gets the
+same output. Stata `.do` files generate output you copy into a document
+separately.
+
+---
+
+## Getting started
+
+If you have not used R before:
+
+1. Install R from [r-project.org](https://www.r-project.org/) and RStudio from [posit.co](https://posit.co).
+2. Install the package:
+   ```{r, eval = FALSE}
+install.packages("pak")
+pak::pak("saketkc/nfhs5")
+   ```
+3. Download NFHS-5 DTA files from the DHS Program (free registration).
+4. Build the Parquet backend once:
+   ```{r, eval = FALSE}
+library(nfhs5)
+nfhs5_build(dta_root = "~/data/IAIR7EFL", output_dir = "~/data/nfhs5")
+   ```
+5. Connect and run your first query:
+   ```{r, eval = FALSE}
+con <- nfhs5_connect("~/data/nfhs5")
+nfhs5_find(con, "anemia") # search for variables
+nfhs5_domain(con, "anemia") # pull the anemia domain, decoded
+   ```
+
+For survey-weighted analysis see `vignette("regression")`. For district maps
+see `vignette("anemia")`.
+
+```{r disconnect}
+nfhs5_disconnect(con)
+```

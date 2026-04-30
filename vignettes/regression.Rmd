@@ -1,0 +1,272 @@
+---
+title: "Regression Analysis"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Regression Analysis}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 8,
+  fig.height = 5,
+  dpi = 150,
+  out.width = "100%"
+)
+```
+
+The code fits a survey-weighted logistic regression of anemia on education, wealth,
+residence, and age using the individual recode. NFHS-5 is a stratified multi-stage
+cluster sample, so we use the `survey` package to account for the design.
+
+```{r connect}
+library(nfhs5)
+library(dplyr)
+library(ggplot2)
+library(broom)
+library(survey) # svymean, svyby, svyglm
+
+con <- nfhs5_connect("~/data/nfhs5")
+```
+
+## Choosing the variables
+
+### Outcome and predictors
+
+```{r find-outcome}
+nfhs5_find(con, "anemia")
+nfhs5_find(con, "education level")
+nfhs5_find(con, "wealth index")
+nfhs5_find(con, "type of place")
+```
+
+`v457` (anemia level), `v106` (education), `v190` (wealth quintile), `v025`
+(urban/rural). Check their coding before writing filters:
+
+```{r val-labels}
+nfhs5_val_labels(con, "v457", table = "individual")
+nfhs5_val_labels(con, "v106", table = "individual")
+nfhs5_val_labels(con, "v190", table = "individual")
+nfhs5_val_labels(con, "v025", table = "individual")
+```
+
+### Survey design variables
+
+NFHS-5 is not a simple random sample. Include three variables from the individual
+recode whenever you compute population estimates or standard errors.
+
+```{r find-design}
+nfhs5_find(con, "sample weight")
+nfhs5_find(con, "primary sampling unit")
+nfhs5_find(con, "sample strata")
+```
+
+```{r var-labels-design}
+nfhs5_var_label(con, "v005", table = "individual")
+nfhs5_var_label(con, "v021", table = "individual")
+nfhs5_var_label(con, "v022", table = "individual")
+```
+
+`v005` is the probability weight stored as an integer; divide by 1,000,000 to get
+the actual weight. Women in smaller states and rural areas are over-sampled, so they
+carry smaller weights in national estimates.
+
+`v021` is the primary sampling unit (PSU), a village in rural areas or a
+census enumeration block in urban areas. Women within the same PSU are
+neighbours; their responses are correlated. Ignoring PSU clustering produces
+standard errors that are too narrow.
+
+`v022` is the sampling stratum: each state split into urban and rural halves,
+giving roughly 72 strata. Sampling was independent within each stratum.
+Because PSU IDs restart at 1 within each stratum, `nfhs5_svydesign()` sets
+`nest = TRUE`.
+
+## Pulling the data
+
+```{r pull-data}
+raw <- nfhs5_table(con, "individual") |>
+  select(caseid, v024, v025, v106, v190, v457, v012, v005, v021, v022) |>
+  filter(
+    v457 %in% 1:4, # tested women only (4=not anemic, 1-3=severe/moderate/mild)
+    v106 %in% 0:3, # known education level
+    v190 %in% 1:5, # valid wealth quintile
+    v025 %in% 1:2 # urban or rural
+  ) |>
+  collect()
+
+nrow(raw)
+```
+
+## Preparing the data
+
+```{r prep}
+model_data <- raw |>
+  mutate(
+    anemic = as.integer(v457 < 4L),
+    education = factor(v106,
+      levels = 0:3,
+      labels = c("None", "Primary", "Secondary", "Higher")
+    ),
+    wealth = factor(v190,
+      levels = 1:5,
+      labels = c("Poorest", "Poorer", "Middle", "Richer", "Richest")
+    ),
+    residence = factor(v025, levels = 1:2, labels = c("Urban", "Rural")),
+    age = v012
+  )
+```
+
+## Survey design
+
+```{r design}
+design <- nfhs5_svydesign(model_data)
+```
+
+Several NFHS-5 strata have one PSU (small states and Union Territories with a
+single sampling cluster). `nfhs5_svydesign()` sets
+`options(survey.lonely.psu = "adjust")`: the lone PSU is treated as deviating
+zero from the stratum mean, contributing nothing to the variance estimate for
+that stratum.
+
+Weighted national prevalence with design-based standard error:
+
+```{r prevalence}
+svymean(~anemic, design, na.rm = TRUE)
+```
+
+Weighted prevalence by education group:
+
+```{r prev-by-edu}
+svyby(~anemic, ~education, design, svymean, na.rm = TRUE)
+```
+
+## Fitting the model
+
+`quasibinomial()` is the right family here. Unlike `binomial()`, it does not
+assume the variance is fully determined by the mean, which matters when the
+design effect inflates variability beyond what a simple binomial would predict.
+
+```{r fit}
+fit_svy <- svyglm(
+  anemic ~ education + wealth + residence + age,
+  design = design,
+  family = quasibinomial()
+)
+
+summary(fit_svy)
+```
+
+## Odds ratios
+
+`broom::tidy()` extracts coefficients from `svyglm` objects. Clustering and
+stratification are already baked into the standard errors, so Wald 95% CIs
+on the log-odds scale are appropriate here.
+
+```{r tidy}
+or_table <- tidy(fit_svy, exponentiate = FALSE, conf.int = FALSE) |>
+  filter(term != "(Intercept)") |>
+  mutate(
+    conf.low = exp(estimate - 1.96 * std.error),
+    conf.high = exp(estimate + 1.96 * std.error),
+    estimate = exp(estimate),
+    term = gsub("^education|^wealth|^residence", "", term),
+    sig = case_when(
+      p.value < 0.001 ~ "***",
+      p.value < 0.01 ~ "**",
+      p.value < 0.05 ~ "*",
+      TRUE ~ ""
+    )
+  )
+
+or_table |>
+  select(term, estimate, conf.low, conf.high, p.value, sig) |>
+  mutate(across(where(is.numeric), round, 3))
+```
+
+## Forest plot
+
+```{r forest-plot, fig.cap = "Odds ratios from survey-weighted logistic regression of any anemia on education, wealth, residence, and age. Reference: no education, poorest wealth, urban. Error bars are 95% Wald CI."}
+or_table <- or_table |>
+  mutate(
+    group = case_when(
+      grepl("^Primary|^Secondary|^Higher", term) ~ "Education",
+      grepl("^Poorer|^Middle|^Richer|^Richest", term) ~ "Wealth",
+      grepl("^Rural", term) ~ "Residence",
+      term == "age" ~ "Age (per year)",
+      TRUE ~ "Other"
+    )
+  )
+
+ggplot(or_table, aes(
+  x = estimate, y = reorder(term, estimate),
+  colour = group
+)) +
+  geom_vline(
+    xintercept = 1, linetype = "dashed",
+    colour = "#aaaaaa", linewidth = 0.5
+  ) +
+  geom_errorbarh(aes(xmin = conf.low, xmax = conf.high),
+    height = 0.25, linewidth = 0.7
+  ) +
+  geom_point(size = 3) +
+  scale_colour_manual(
+    values = c(
+      "Education"      = nfhs5_palettes$qualitative[2],
+      "Wealth"         = nfhs5_palettes$qualitative[3],
+      "Residence"      = nfhs5_palettes$qualitative[6],
+      "Age (per year)" = nfhs5_palettes$qualitative[7]
+    )
+  ) +
+  scale_x_log10() +
+  labs(
+    x = "Odds ratio (log scale)",
+    y = NULL,
+    colour = NULL,
+    title = "Predictors of anemia, NFHS-5",
+    caption = paste0(
+      "Survey-weighted logistic regression, n = ", scales::comma(nrow(model_data)),
+      ". Reference: no education, poorest, urban."
+    )
+  ) +
+  theme_nfhs5() +
+  theme(legend.position = "top")
+```
+
+## Going further
+
+Add state fixed effects to absorb geographic confounding:
+
+```r
+fit_fe <- svyglm(
+  anemic ~ education + wealth + residence + age + factor(v024),
+  design = design,
+  family = quasibinomial()
+)
+```
+
+State-level weighted prevalence using the same design object:
+
+```r
+svyby(~anemic, ~v024, design, svymean, na.rm = TRUE)
+```
+
+Cross-tabulate anemia by education and residence:
+
+```r
+svytable(~anemic + education + residence, design)
+```
+
+`nfhs5_cross()` selects variables that span multiple tables without writing a
+join:
+
+```r
+nfhs5_cross(con, c("v457", "hw5")) |>
+  collect()
+```
+
+```{r disconnect}
+nfhs5_disconnect(con)
+```

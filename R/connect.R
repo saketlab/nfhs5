@@ -1,11 +1,11 @@
 #' Connect to the NFHS-5 data directory
 #'
-#' Opens a DuckDB connection and registers each Parquet file as a view, plus
-#' attaches `labels.duckdb` as a read-only schema named `labels`.
+#' Opens a DuckDB in-memory connection and registers each Parquet file as a
+#' view, then attaches `labels.duckdb` as a read-only schema named `labels`.
 #'
 #' @param data_dir Directory containing `*.parquet` files and `labels.duckdb`.
 #'   Can be set globally via `options(nfhs5.data_dir = "...")`.
-#' @param read_only Logical. Default `TRUE`.
+#' @param read_only Logical. Default `TRUE`. Passed to `DBI::dbConnect()`.
 #'
 #' @return A `DBIConnection` object. Pass to all other `nfhs5_*` functions.
 #' @export
@@ -30,31 +30,32 @@ nfhs5_connect <- function(data_dir = getOption("nfhs5.data_dir"), read_only = TR
     cli::cli_abort("No .parquet files found in {data_dir}. Run {.fn nfhs5_build} first.")
   }
 
-  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:", read_only = FALSE)
+  con <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:", read_only = read_only)
 
-  # Register each parquet as a view
-  for (f in parquet_files) {
-    tbl_name <- tools::file_path_sans_ext(basename(f))
-    DBI::dbExecute(
-      con,
-      sprintf("CREATE VIEW %s AS SELECT * FROM read_parquet('%s')", tbl_name, f)
-    )
+  tbl_names <- character(length(parquet_files))
+  for (i in seq_along(parquet_files)) {
+    tbl_names[[i]] <- tools::file_path_sans_ext(basename(parquet_files[[i]]))
+    DBI::dbExecute(con, sprintf(
+      "CREATE VIEW %s AS SELECT * FROM read_parquet('%s')",
+      DBI::dbQuoteIdentifier(con, tbl_names[[i]]), parquet_files[[i]]
+    ))
   }
 
-  # Attach labels database if present
   labels_db <- file.path(data_dir, "labels.duckdb")
-  if (file.exists(labels_db)) {
-    DBI::dbExecute(
-      con,
-      sprintf("ATTACH '%s' AS labels (READ_ONLY)", labels_db)
-    )
-  } else {
-    cli::cli_warn("labels.duckdb not found — label lookup functions will not work.")
-  }
+  tryCatch(
+    DBI::dbExecute(con, sprintf("ATTACH '%s' AS labels (READ_ONLY)", labels_db)),
+    error = function(e) {
+      cli::cli_warn(
+        "Could not attach labels.duckdb. Label functions will not work. {conditionMessage(e)}"
+      )
+    }
+  )
+
+  register_views(con)
 
   attr(con, "nfhs5_data_dir") <- data_dir
   cli::cli_alert_success(
-    "Connected. {length(parquet_files)} table(s): {paste(tools::file_path_sans_ext(basename(parquet_files)), collapse=', ')}"
+    "Connected. {length(parquet_files)} table(s): {paste(tbl_names, collapse = ', ')}"
   )
   con
 }
