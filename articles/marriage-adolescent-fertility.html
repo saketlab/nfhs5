@@ -83,6 +83,7 @@
     <li><a class="dropdown-item" href="../articles/child-survival.html">Child survival</a></li>
     <li><a class="dropdown-item" href="../articles/marriage-adolescent-fertility.html">Marriage and adolescent fertility</a></li>
     <li><a class="dropdown-item" href="../articles/variable-discovery.html">Variable discovery</a></li>
+    <li><a class="dropdown-item" href="../articles/reproducing-published-tables.html">Reproducing published tables</a></li>
   </ul>
 </li>
       </ul>
@@ -294,8 +295,8 @@ Child marriage prevalence by state.
 <div class="section level2">
 <h2 id="adolescent-fertility-sdg-3-7-2">Adolescent fertility (SDG 3.7.2)<a class="anchor" aria-label="anchor" href="#adolescent-fertility-sdg-3-7-2"></a>
 </h2>
-<p>Among women aged 15-19, the share who have had at least one
-birth.</p>
+<p>Adolescent fertility is the share of women aged 15-19 who have had at
+least one birth.</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">adol</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/nfhs5_table.html">nfhs5_table</a></span><span class="op">(</span><span class="va">con</span>, <span class="st">"individual"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">v012</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fl">15</span><span class="op">:</span><span class="fl">19</span><span class="op">)</span> <span class="op">|&gt;</span></span>

@@ -103,7 +103,7 @@ nfhs5_find(con, "education", table = "individual")
 [`nfhs5_codebook()`](https://saketkc.github.io/nfhs5/reference/nfhs5_codebook.md)
 returns every variable with its label and value labels collapsed into a
 single string. In an interactive session it opens a searchable
-[`DT::datatable()`](https://rdrr.io/pkg/DT/man/datatable.html).
+`DT::datatable()`.
 
 ``` r
 cb <- nfhs5_codebook(con, table = "individual", browse = FALSE)

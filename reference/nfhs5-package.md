@@ -34,3 +34,7 @@ Provides a lightweight interface to NFHS-5 unit-level microdata.
 ## Author
 
 **Maintainer**: Saket Choudhary <saketkc@gmail.com>
+
+Authors:
+
+- Saket Choudhary <saketkc@gmail.com>

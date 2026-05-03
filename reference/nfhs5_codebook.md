@@ -23,10 +23,9 @@ nfhs5_codebook(con, table = NULL, browse = interactive())
 
 - browse:
 
-  Open the result in the RStudio viewer
-  ([`DT::datatable()`](https://rdrr.io/pkg/DT/man/datatable.html)) or
-  fall back to [`utils::View()`](https://rdrr.io/r/utils/View.html).
-  Default `TRUE` in interactive sessions.
+  Open the result in the RStudio viewer (`DT::datatable()`) or fall back
+  to [`utils::View()`](https://rdrr.io/r/utils/View.html). Default
+  `TRUE` in interactive sessions.
 
 ## Value
 

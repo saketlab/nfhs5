@@ -83,6 +83,7 @@
     <li><a class="dropdown-item" href="../articles/child-survival.html">Child survival</a></li>
     <li><a class="dropdown-item" href="../articles/marriage-adolescent-fertility.html">Marriage and adolescent fertility</a></li>
     <li><a class="dropdown-item" href="../articles/variable-discovery.html">Variable discovery</a></li>
+    <li><a class="dropdown-item" href="../articles/reproducing-published-tables.html">Reproducing published tables</a></li>
   </ul>
 </li>
       </ul>
@@ -355,6 +356,116 @@ internally.</p>
 <hr>
 </div>
 </div>
+<div class="section level3">
+<h3 id="table-10-1---nutritional-status-of-children-under-5">Table 10.1 - Nutritional status of children under 5<a class="anchor" aria-label="anchor" href="#table-10-1---nutritional-status-of-children-under-5"></a>
+</h3>
+<p>This replicates a standard DHS tabulation using the household member
+recode (<code>hc70</code> = height-for-age z-score × 100,
+<code>hc72</code> = weight-for-height z-score × 100, <code>hv103</code>
+= slept in household last night). Values ≥ 9996 are flagged/missing and
+must be excluded.</p>
+<div class="section level4">
+<h4 id="stata-7">Stata<a class="anchor" aria-label="anchor" href="#stata-7"></a>
+</h4>
+<div class="sourceCode" id="cb15"><pre class="sourceCode stata"><code class="sourceCode stata"><span id="cb15-1"><a href="#cb15-1" tabindex="-1"></a><span class="kw">label</span> <span class="kw">define</span> yesno 0 <span class="st">"No"</span> 1 <span class="st">"Yes"</span></span>
+<span id="cb15-2"><a href="#cb15-2" tabindex="-1"></a></span>
+<span id="cb15-3"><a href="#cb15-3" tabindex="-1"></a><span class="co">// Severely stunted (HAZ &lt; -3 SD)</span></span>
+<span id="cb15-4"><a href="#cb15-4" tabindex="-1"></a><span class="kw">gen</span> sev_stunt = 0 <span class="kw">if</span> hv103 == 1</span>
+<span id="cb15-5"><a href="#cb15-5" tabindex="-1"></a><span class="kw">replace</span> sev_stunt = . <span class="kw">if</span> hc70 &gt;= 9996</span>
+<span id="cb15-6"><a href="#cb15-6" tabindex="-1"></a><span class="kw">replace</span> sev_stunt = 1 <span class="kw">if</span> hc70 &lt; -300 &amp; hv103 == 1</span>
+<span id="cb15-7"><a href="#cb15-7" tabindex="-1"></a><span class="kw">label</span> <span class="kw">values</span> sev_stunt yesno</span>
+<span id="cb15-8"><a href="#cb15-8" tabindex="-1"></a><span class="kw">tab</span> sev_stunt [iw=wt]</span>
+<span id="cb15-9"><a href="#cb15-9" tabindex="-1"></a></span>
+<span id="cb15-10"><a href="#cb15-10" tabindex="-1"></a><span class="co">// Stunted (HAZ &lt; -2 SD)</span></span>
+<span id="cb15-11"><a href="#cb15-11" tabindex="-1"></a><span class="kw">gen</span> stunt = 0 <span class="kw">if</span> hv103 == 1</span>
+<span id="cb15-12"><a href="#cb15-12" tabindex="-1"></a><span class="kw">replace</span> stunt = . <span class="kw">if</span> hc70 &gt;= 9996</span>
+<span id="cb15-13"><a href="#cb15-13" tabindex="-1"></a><span class="kw">replace</span> stunt = 1 <span class="kw">if</span> hc70 &lt; -200 &amp; hv103 == 1</span>
+<span id="cb15-14"><a href="#cb15-14" tabindex="-1"></a><span class="kw">label</span> <span class="kw">values</span> stunt yesno</span>
+<span id="cb15-15"><a href="#cb15-15" tabindex="-1"></a><span class="kw">tab</span> stunt [iw=wt]</span>
+<span id="cb15-16"><a href="#cb15-16" tabindex="-1"></a></span>
+<span id="cb15-17"><a href="#cb15-17" tabindex="-1"></a><span class="co">// Mean HAZ</span></span>
+<span id="cb15-18"><a href="#cb15-18" tabindex="-1"></a><span class="kw">gen</span> haz = hc70 / 100 <span class="kw">if</span> hc70 &lt; 996</span>
+<span id="cb15-19"><a href="#cb15-19" tabindex="-1"></a><span class="kw">summarize</span> haz <span class="kw">if</span> hv103 == 1 [iw=wt]</span>
+<span id="cb15-20"><a href="#cb15-20" tabindex="-1"></a></span>
+<span id="cb15-21"><a href="#cb15-21" tabindex="-1"></a><span class="co">// Severely wasted (WHZ &lt; -3 SD)</span></span>
+<span id="cb15-22"><a href="#cb15-22" tabindex="-1"></a><span class="kw">gen</span> sev_wast = 0 <span class="kw">if</span> hv103 == 1</span>
+<span id="cb15-23"><a href="#cb15-23" tabindex="-1"></a><span class="kw">replace</span> sev_wast = . <span class="kw">if</span> hc72 &gt;= 9996</span>
+<span id="cb15-24"><a href="#cb15-24" tabindex="-1"></a><span class="kw">replace</span> sev_wast = 1 <span class="kw">if</span> hc72 &lt; -300 &amp; hv103 == 1</span>
+<span id="cb15-25"><a href="#cb15-25" tabindex="-1"></a><span class="kw">label</span> <span class="kw">values</span> sev_wast yesno</span>
+<span id="cb15-26"><a href="#cb15-26" tabindex="-1"></a><span class="kw">tab</span> sev_wast [iw=wt]</span>
+<span id="cb15-27"><a href="#cb15-27" tabindex="-1"></a></span>
+<span id="cb15-28"><a href="#cb15-28" tabindex="-1"></a><span class="co">// Wasted (WHZ &lt; -2 SD)</span></span>
+<span id="cb15-29"><a href="#cb15-29" tabindex="-1"></a><span class="kw">gen</span> wast = 0 <span class="kw">if</span> hv103 == 1</span>
+<span id="cb15-30"><a href="#cb15-30" tabindex="-1"></a><span class="kw">replace</span> wast = . <span class="kw">if</span> hc72 &gt;= 9996</span>
+<span id="cb15-31"><a href="#cb15-31" tabindex="-1"></a><span class="kw">replace</span> wast = 1 <span class="kw">if</span> hc72 &lt; -200 &amp; hv103 == 1</span>
+<span id="cb15-32"><a href="#cb15-32" tabindex="-1"></a><span class="kw">label</span> <span class="kw">values</span> wast yesno</span>
+<span id="cb15-33"><a href="#cb15-33" tabindex="-1"></a><span class="kw">tab</span> wast [iw=wt]</span></code></pre></div>
+</div>
+<div class="section level4">
+<h4 id="nfhs5-7">nfhs5<a class="anchor" aria-label="anchor" href="#nfhs5-7"></a>
+</h4>
+<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">nut_hh</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/nfhs5_table.html">nfhs5_table</a></span><span class="op">(</span><span class="va">con</span>, <span class="st">"household_member"</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/select.html" class="external-link">select</a></span><span class="op">(</span><span class="va">hv103</span>, <span class="va">hc70</span>, <span class="va">hc72</span>, <span class="va">hv005</span>, <span class="va">hv021</span>, <span class="va">hv022</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">hv103</span> <span class="op">==</span> <span class="fl">1</span><span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/mutate.html" class="external-link">mutate</a></span><span class="op">(</span></span>
+<span>    sev_stunt <span class="op">=</span> <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/case-and-replace-when.html" class="external-link">case_when</a></span><span class="op">(</span></span>
+<span>      <span class="va">hc70</span> <span class="op">&gt;=</span> <span class="fl">9996</span> <span class="op">~</span> <span class="cn">NA_integer_</span>,</span>
+<span>      <span class="va">hc70</span> <span class="op">&lt;</span> <span class="op">-</span><span class="fl">300L</span> <span class="op">~</span> <span class="fl">1L</span>, <span class="cn">TRUE</span> <span class="op">~</span> <span class="fl">0L</span></span>
+<span>    <span class="op">)</span>,</span>
+<span>    stunt <span class="op">=</span> <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/case-and-replace-when.html" class="external-link">case_when</a></span><span class="op">(</span></span>
+<span>      <span class="va">hc70</span> <span class="op">&gt;=</span> <span class="fl">9996</span> <span class="op">~</span> <span class="cn">NA_integer_</span>,</span>
+<span>      <span class="va">hc70</span> <span class="op">&lt;</span> <span class="op">-</span><span class="fl">200L</span> <span class="op">~</span> <span class="fl">1L</span>, <span class="cn">TRUE</span> <span class="op">~</span> <span class="fl">0L</span></span>
+<span>    <span class="op">)</span>,</span>
+<span>    haz <span class="op">=</span> <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/if_else.html" class="external-link">if_else</a></span><span class="op">(</span><span class="va">hc70</span> <span class="op">&lt;</span> <span class="fl">996</span>, <span class="va">hc70</span> <span class="op">/</span> <span class="fl">100</span>, <span class="cn">NA_real_</span><span class="op">)</span>,</span>
+<span>    sev_wast <span class="op">=</span> <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/case-and-replace-when.html" class="external-link">case_when</a></span><span class="op">(</span></span>
+<span>      <span class="va">hc72</span> <span class="op">&gt;=</span> <span class="fl">9996</span> <span class="op">~</span> <span class="cn">NA_integer_</span>,</span>
+<span>      <span class="va">hc72</span> <span class="op">&lt;</span> <span class="op">-</span><span class="fl">300L</span> <span class="op">~</span> <span class="fl">1L</span>, <span class="cn">TRUE</span> <span class="op">~</span> <span class="fl">0L</span></span>
+<span>    <span class="op">)</span>,</span>
+<span>    wast <span class="op">=</span> <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/case-and-replace-when.html" class="external-link">case_when</a></span><span class="op">(</span></span>
+<span>      <span class="va">hc72</span> <span class="op">&gt;=</span> <span class="fl">9996</span> <span class="op">~</span> <span class="cn">NA_integer_</span>,</span>
+<span>      <span class="va">hc72</span> <span class="op">&lt;</span> <span class="op">-</span><span class="fl">200L</span> <span class="op">~</span> <span class="fl">1L</span>, <span class="cn">TRUE</span> <span class="op">~</span> <span class="fl">0L</span></span>
+<span>    <span class="op">)</span></span>
+<span>  <span class="op">)</span> <span class="op">|&gt;</span></span>
+<span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/compute.html" class="external-link">collect</a></span><span class="op">(</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Household member recode uses hv005/hv021/hv022 (not v005/v021/v022)</span></span>
+<span><span class="va">design_hh</span> <span class="op">&lt;-</span> <span class="fu">survey</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/survey/man/svydesign.html" class="external-link">svydesign</a></span><span class="op">(</span></span>
+<span>  ids     <span class="op">=</span> <span class="op">~</span><span class="va">hv021</span>,</span>
+<span>  strata  <span class="op">=</span> <span class="op">~</span><span class="va">hv022</span>,</span>
+<span>  weights <span class="op">=</span> <span class="op">~</span> <span class="fu"><a href="https://rdrr.io/r/base/AsIs.html" class="external-link">I</a></span><span class="op">(</span><span class="va">hv005</span> <span class="op">/</span> <span class="fl">1e6</span><span class="op">)</span>,</span>
+<span>  data    <span class="op">=</span> <span class="va">nut_hh</span>,</span>
+<span>  nest    <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span><span class="op">)</span></span>
+<span></span>
+<span><span class="fu">survey</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/survey/man/surveysummary.html" class="external-link">svymean</a></span><span class="op">(</span><span class="op">~</span> <span class="va">sev_stunt</span> <span class="op">+</span> <span class="va">stunt</span> <span class="op">+</span> <span class="va">sev_wast</span> <span class="op">+</span> <span class="va">wast</span> <span class="op">+</span> <span class="va">haz</span>, <span class="va">design_hh</span>, na.rm <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
+<span><span class="co">#&gt;                mean     SE</span></span>
+<span><span class="co">#&gt; sev_stunt  0.150849 0.0013</span></span>
+<span><span class="co">#&gt; stunt      0.359029 0.0018</span></span>
+<span><span class="co">#&gt; sev_wast   0.075907 0.0012</span></span>
+<span><span class="co">#&gt; wast       0.192002 0.0017</span></span>
+<span><span class="co">#&gt; haz       -1.388266 0.0072</span></span></code></pre></div>
+<p>Key translation differences from the Stata code:</p>
+<ul>
+<li>Stata’s three-step <code>gen</code> / <code>replace missing</code> /
+<code>replace = 1</code> becomes a single <code><a href="https://dplyr.tidyverse.org/reference/case-and-replace-when.html" class="external-link">case_when()</a></code> that
+handles all cases at once.</li>
+<li>
+<code>[iw=wt]</code> (importance weights) maps to the full
+<code>svydesign</code> with <code>hv005 / 1e6</code> as probability
+weights; importance weights do not account for clustering or
+stratification, so <code><a href="https://rdrr.io/pkg/survey/man/surveysummary.html" class="external-link">svymean()</a></code> gives correct standard errors
+while <code>tab [iw=wt]</code> does not.</li>
+<li>The household member recode uses
+<code>hv005</code>/<code>hv021</code>/<code>hv022</code>; the individual
+recode uses <code>v005</code>/<code>v021</code>/<code>v022</code>.
+<code><a href="../reference/nfhs5_svydesign.html">nfhs5_svydesign()</a></code> is a convenience wrapper for the
+individual recode only; use <code><a href="https://rdrr.io/pkg/survey/man/svydesign.html" class="external-link">svydesign()</a></code> directly for
+household data as above.</li>
+</ul>
+<hr>
+</div>
+</div>
 </div>
 <div class="section level2">
 <h2 id="what-nfhs5-does-that-stata-does-not">What nfhs5 does that Stata does not<a class="anchor" aria-label="anchor" href="#what-nfhs5-does-that-stata-does-not"></a>
@@ -366,7 +477,7 @@ internally.</p>
 <code><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter()</a></code> before pulling anything into R. Aggregating anemia
 prevalence by state touches maybe 10 columns out of several hundred and
 returns a 36-row summary.</p>
-<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">anemia_state</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/nfhs5_domain.html">nfhs5_domain</a></span><span class="op">(</span><span class="va">con</span>, <span class="st">"anemia"</span>, decode <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">v457</span> <span class="op"><a href="https://rdrr.io/r/base/match.html" class="external-link">%in%</a></span> <span class="fl">1</span><span class="op">:</span><span class="fl">4</span><span class="op">)</span> <span class="op">|&gt;</span></span>
 <span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/group_by.html" class="external-link">group_by</a></span><span class="op">(</span><span class="va">v024</span><span class="op">)</span> <span class="op">|&gt;</span></span>
@@ -382,7 +493,7 @@ returns a 36-row summary.</p>
 <p><code><a href="../reference/nfhs5_attach_geometry.html">nfhs5_attach_geometry()</a></code> joins pre-matched NFHS-5
 district boundaries to any summarised data frame and returns an
 <code>sf</code> object for <code><a href="https://ggplot2.tidyverse.org/reference/ggsf.html" class="external-link">ggplot2::geom_sf()</a></code>.</p>
-<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">map_sf</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/nfhs5_attach_geometry.html">nfhs5_attach_geometry</a></span><span class="op">(</span><span class="va">anemia_state</span>, level <span class="op">=</span> <span class="st">"state"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #00BB00;">✔</span> Geometry attached: 36 state feature(s), 36 matched to data.</span></span>
 <span></span>
@@ -401,7 +512,7 @@ boundaries has to be done by hand.</p>
 <p>Detecting sex-selective stopping behaviour requires looping over each
 woman’s birth history. <code><a href="../reference/nfhs5_birth_sequences.html">nfhs5_birth_sequences()</a></code> does it in
 one call across all 1.27M birth records.</p>
-<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">seqs</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/nfhs5_birth_sequences.html">nfhs5_birth_sequences</a></span><span class="op">(</span><span class="va">con</span>, by <span class="op">=</span> <span class="st">"state"</span><span class="op">)</span></span>
 <span></span>
 <span><span class="co"># Parity-2 families ending on a girl, by state</span></span>
@@ -441,7 +552,7 @@ copy into a document separately.</p>
 <li><p>Install R from <a href="https://www.r-project.org/" class="external-link">r-project.org</a> and RStudio from <a href="https://posit.co" class="external-link">posit.co</a>.</p></li>
 <li>
 <p>Install the package:</p>
-<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"pak"</span><span class="op">)</span></span>
 <span><span class="fu">pak</span><span class="fu">::</span><span class="fu"><a href="https://pak.r-lib.org/reference/pak.html" class="external-link">pak</a></span><span class="op">(</span><span class="st">"saketkc/nfhs5"</span><span class="op">)</span></span></code></pre></div>
 </li>
@@ -449,13 +560,13 @@ copy into a document separately.</p>
 registration).</p></li>
 <li>
 <p>Build the Parquet backend once:</p>
-<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va">nfhs5</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/nfhs5_build.html">nfhs5_build</a></span><span class="op">(</span>dta_root <span class="op">=</span> <span class="st">"~/data/IAIR7EFL"</span>, output_dir <span class="op">=</span> <span class="st">"~/data/nfhs5"</span><span class="op">)</span></span></code></pre></div>
 </li>
 <li>
 <p>Connect and run your first query:</p>
-<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">con</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/nfhs5_connect.html">nfhs5_connect</a></span><span class="op">(</span><span class="st">"~/data/nfhs5"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/nfhs5_find.html">nfhs5_find</a></span><span class="op">(</span><span class="va">con</span>, <span class="st">"anemia"</span><span class="op">)</span> <span class="co"># search for variables</span></span>
 <span><span class="fu"><a href="../reference/nfhs5_domain.html">nfhs5_domain</a></span><span class="op">(</span><span class="va">con</span>, <span class="st">"anemia"</span><span class="op">)</span> <span class="co"># pull the anemia domain, decoded</span></span></code></pre></div>
@@ -463,7 +574,7 @@ registration).</p></li>
 </ol>
 <p>For survey-weighted analysis see <code><a href="../articles/regression.html">vignette("regression")</a></code>.
 For district maps see <code><a href="../articles/anemia.html">vignette("anemia")</a></code>.</p>
-<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/nfhs5_disconnect.html">nfhs5_disconnect</a></span><span class="op">(</span><span class="va">con</span><span class="op">)</span></span></code></pre></div>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

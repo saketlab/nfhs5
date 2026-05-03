@@ -83,6 +83,7 @@
     <li><a class="dropdown-item" href="../articles/child-survival.html">Child survival</a></li>
     <li><a class="dropdown-item" href="../articles/marriage-adolescent-fertility.html">Marriage and adolescent fertility</a></li>
     <li><a class="dropdown-item" href="../articles/variable-discovery.html">Variable discovery</a></li>
+    <li><a class="dropdown-item" href="../articles/reproducing-published-tables.html">Reproducing published tables</a></li>
   </ul>
 </li>
       </ul>
@@ -190,9 +191,9 @@ Code 5 or higher means the test was not done. The analysis uses
 <span><span class="co">#&gt;    v457      n v457_label   pct</span></span>
 <span><span class="co">#&gt;   <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>      <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span>     4 <span style="text-decoration: underline;">302</span>354 not anemic 43.8 </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span>     2 <span style="text-decoration: underline;">195</span>685 moderate   28.4 </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span>     3 <span style="text-decoration: underline;">173</span>893 mild       25.2 </span></span>
-<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span>     1  <span style="text-decoration: underline;">18</span>221 severe      2.64</span></span></code></pre></div>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span>     1  <span style="text-decoration: underline;">18</span>221 severe      2.64</span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span>     2 <span style="text-decoration: underline;">195</span>685 moderate   28.4 </span></span>
+<span><span class="co">#&gt; <span style="color: #BCBCBC;">4</span>     3 <span style="text-decoration: underline;">173</span>893 mild       25.2</span></span></code></pre></div>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/ggplot.html" class="external-link">ggplot</a></span><span class="op">(</span><span class="va">national</span>, <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/aes.html" class="external-link">aes</a></span><span class="op">(</span>x <span class="op">=</span> <span class="va">v457_label</span>, y <span class="op">=</span> <span class="va">pct</span>, fill <span class="op">=</span> <span class="va">v457_label</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/geom_bar.html" class="external-link">geom_col</a></span><span class="op">(</span>width <span class="op">=</span> <span class="fl">0.6</span>, show.legend <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span> <span class="op">+</span></span>

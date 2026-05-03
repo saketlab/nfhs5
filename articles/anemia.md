@@ -74,9 +74,9 @@ national
 #>    v457      n v457_label   pct
 #>   <dbl>  <dbl> <chr>      <dbl>
 #> 1     4 302354 not anemic 43.8 
-#> 2     2 195685 moderate   28.4 
-#> 3     3 173893 mild       25.2 
-#> 4     1  18221 severe      2.64
+#> 2     1  18221 severe      2.64
+#> 3     2 195685 moderate   28.4 
+#> 4     3 173893 mild       25.2
 ```
 
 ``` r

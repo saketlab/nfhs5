@@ -83,6 +83,7 @@
     <li><a class="dropdown-item" href="../articles/child-survival.html">Child survival</a></li>
     <li><a class="dropdown-item" href="../articles/marriage-adolescent-fertility.html">Marriage and adolescent fertility</a></li>
     <li><a class="dropdown-item" href="../articles/variable-discovery.html">Variable discovery</a></li>
+    <li><a class="dropdown-item" href="../articles/reproducing-published-tables.html">Reproducing published tables</a></li>
   </ul>
 </li>
       </ul>
@@ -210,7 +211,7 @@ view covers each variable.</p>
 </h2>
 <p><code><a href="../reference/nfhs5_codebook.html">nfhs5_codebook()</a></code> returns every variable with its label
 and value labels collapsed into a single string. In an interactive
-session it opens a searchable <code><a href="https://rdrr.io/pkg/DT/man/datatable.html" class="external-link">DT::datatable()</a></code>.</p>
+session it opens a searchable <code>DT::datatable()</code>.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">cb</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/nfhs5_codebook.html">nfhs5_codebook</a></span><span class="op">(</span><span class="va">con</span>, table <span class="op">=</span> <span class="st">"individual"</span>, browse <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">cb</span><span class="op">)</span></span>

@@ -22,5 +22,7 @@
   fertility](https://saketkc.github.io/nfhs5/articles/marriage-adolescent-fertility.md):
 - [Regression
   Analysis](https://saketkc.github.io/nfhs5/articles/regression.md):
+- [Reproducing published
+  tables](https://saketkc.github.io/nfhs5/articles/reproducing-published-tables.md):
 - [Variable
   discovery](https://saketkc.github.io/nfhs5/articles/variable-discovery.md):

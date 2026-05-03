@@ -11,10 +11,10 @@ This vignette illustrates five pairings across the same template:
 | HCES item group | NSS codes       | NFHS-5 outcome             | Variable | Direction |
 |-----------------|-----------------|----------------------------|----------|-----------|
 | Rice            | 101, 102        | High blood sugar           | `sb74`   | \+        |
-| Vegetables      | 200–217         | Child stunting (HAZ \< -2) | `hw5`    | \-        |
-| Pulses          | 140–152, 158    | Women’s anemia             | `v457`   | \-        |
-| Sugar + sweets  | 171–175, 178, 4 | High blood sugar           | `sb74`   | \+        |
-| Edible oils     | 180–185, 188    | Hypertension (SBP \>= 140) | `sb18s`  | \+        |
+| Vegetables      | 200-217         | Child stunting (HAZ \< -2) | `hw5`    | \-        |
+| Pulses          | 140-152, 158    | Women’s anemia             | `v457`   | \-        |
+| Sugar + sweets  | 171-175, 178, 4 | High blood sugar           | `sb74`   | \+        |
+| Edible oils     | 180-185, 188    | Hypertension (SBP \>= 140) | `sb18s`  | \+        |
 
 The workflow:
 
@@ -54,6 +54,11 @@ library(nfhs5)
 library(mospiR)
 library(nesstarR)
 library(data.table)
+#> 
+#> Attaching package: 'data.table'
+#> The following object is masked from 'package:base':
+#> 
+#>     %notin%
 library(dplyr)
 #> 
 #> Attaching package: 'dplyr'

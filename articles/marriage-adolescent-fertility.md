@@ -179,7 +179,8 @@ Child marriage prevalence by state.
 
 ## Adolescent fertility (SDG 3.7.2)
 
-Among women aged 15-19, the share who have had at least one birth.
+Adolescent fertility is the share of women aged 15-19 who have had at
+least one birth.
 
 ``` r
 adol <- nfhs5_table(con, "individual") |>
