@@ -9,10 +9,10 @@ nfhs5_svydesign(df)
 \arguments{
 \item{df}{A collected data frame with columns \code{v005}, \code{v021}, and \code{v022}.
 Typically the result of \code{\link[=nfhs5_domain]{nfhs5_domain()}} or \code{\link[=nfhs5_table]{nfhs5_table()}} followed by
-\code{\link[dplyr:compute]{dplyr::collect()}}.}
+\code{\link[dplyr:collect]{dplyr::collect()}}.}
 }
 \value{
-A \link[survey:svydesign]{survey::svydesign} object. Pass to \code{\link[survey:surveysummary]{survey::svymean()}},
+A \link[survey:svydesign]{survey::svydesign} object. Pass to \code{\link[survey:svymean]{survey::svymean()}},
 \code{\link[survey:svyby]{survey::svyby()}}, \code{\link[survey:svyglm]{survey::svyglm()}}, and related functions.
 }
 \description{

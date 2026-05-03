@@ -10,13 +10,13 @@ scale_fill_nfhs5_diverging(midpoint = 0, ...)
 \item{midpoint}{Data value mapped to the mid colour (\code{"#F7F7F7"}). Default
 \code{0}.}
 
-\item{...}{Passed to \code{\link[ggplot2:scale_gradient]{ggplot2::scale_fill_gradient2()}}.}
+\item{...}{Passed to \code{\link[ggplot2:scale_fill_gradient2]{ggplot2::scale_fill_gradient2()}}.}
 }
 \value{
 A ggplot2 scale.
 }
 \description{
-Wraps \code{\link[ggplot2:scale_gradient]{ggplot2::scale_fill_gradient2()}} using the three anchor colours from
+Wraps \code{\link[ggplot2:scale_fill_gradient2]{ggplot2::scale_fill_gradient2()}} using the three anchor colours from
 \code{nfhs5_palettes$diverging} (blue-white-red). Use for choropleth maps where
 the colour ramp should be centred at a specific data value, such as the
 national mean.

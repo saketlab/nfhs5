@@ -7,7 +7,7 @@
 scale_y_percent(...)
 }
 \arguments{
-\item{...}{Passed to \code{\link[ggplot2:scale_continuous]{ggplot2::scale_y_continuous()}}.}
+\item{...}{Passed to \code{\link[ggplot2:scale_y_continuous]{ggplot2::scale_y_continuous()}}.}
 }
 \value{
 A ggplot2 scale.

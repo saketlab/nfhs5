@@ -15,7 +15,7 @@ theme_nfhs5(base_size = 12, base_family = "Arial")
 A \link[ggplot2:theme]{ggplot2::theme} object.
 }
 \description{
-Built on \code{\link[ggplot2:ggtheme]{ggplot2::theme_minimal()}}. Left-aligned bold titles, muted
+Built on \code{\link[ggplot2:theme_minimal]{ggplot2::theme_minimal()}}. Left-aligned bold titles, muted
 subtitles and captions, light major gridlines, no minor grid.
 }
 \examples{

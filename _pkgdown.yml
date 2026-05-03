@@ -100,6 +100,8 @@ navbar:
         href: articles/marriage-adolescent-fertility.html
       - text: Variable discovery
         href: articles/variable-discovery.html
+      - text: Reproducing published tables
+        href: articles/reproducing-published-tables.html
 
     github:
       icon: fab fa-github fa-lg

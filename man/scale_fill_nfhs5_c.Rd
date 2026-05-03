@@ -12,13 +12,13 @@ Default \code{"sequential_blue"}. Diverging options: \code{"diverging"},
 \code{"diverging_spectral"}, \code{"diverging_rdylbu"}, \code{"diverging_piyg"},
 \code{"diverging_prgn"}, \code{"diverging_brbg"}.}
 
-\item{...}{Passed to \code{\link[ggplot2:scale_gradient]{ggplot2::scale_fill_gradientn()}}.}
+\item{...}{Passed to \code{\link[ggplot2:scale_fill_gradientn]{ggplot2::scale_fill_gradientn()}}.}
 }
 \value{
 A ggplot2 scale.
 }
 \description{
-Wraps \code{\link[ggplot2:scale_gradient]{ggplot2::scale_fill_gradientn()}}. For choropleth maps and heatmaps.
+Wraps \code{\link[ggplot2:scale_fill_gradientn]{ggplot2::scale_fill_gradientn()}}. For choropleth maps and heatmaps.
 }
 \details{
 \code{palette} takes any name from \link{nfhs5_palettes} or a character vector of

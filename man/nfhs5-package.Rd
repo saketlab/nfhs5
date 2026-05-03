@@ -41,5 +41,10 @@ nfhs5_disconnect(con)
 \author{
 \strong{Maintainer}: Saket Choudhary \email{saketkc@gmail.com}
 
+Authors:
+\itemize{
+  \item Saket Choudhary \email{saketkc@gmail.com}
+}
+
 }
 \keyword{internal}

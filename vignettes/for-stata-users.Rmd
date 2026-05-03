@@ -190,6 +190,104 @@ the same adjustment internally.
 
 ---
 
+### Table 10.1 - Nutritional status of children under 5
+
+This replicates a standard DHS tabulation using the household member recode
+(`hc70` = height-for-age z-score × 100, `hc72` = weight-for-height z-score × 100,
+`hv103` = slept in household last night). Values ≥ 9996 are flagged/missing and
+must be excluded.
+
+#### Stata
+
+```stata
+label define yesno 0 "No" 1 "Yes"
+
+// Severely stunted (HAZ < -3 SD)
+gen sev_stunt = 0 if hv103 == 1
+replace sev_stunt = . if hc70 >= 9996
+replace sev_stunt = 1 if hc70 < -300 & hv103 == 1
+label values sev_stunt yesno
+tab sev_stunt [iw=wt]
+
+// Stunted (HAZ < -2 SD)
+gen stunt = 0 if hv103 == 1
+replace stunt = . if hc70 >= 9996
+replace stunt = 1 if hc70 < -200 & hv103 == 1
+label values stunt yesno
+tab stunt [iw=wt]
+
+// Mean HAZ
+gen haz = hc70 / 100 if hc70 < 996
+summarize haz if hv103 == 1 [iw=wt]
+
+// Severely wasted (WHZ < -3 SD)
+gen sev_wast = 0 if hv103 == 1
+replace sev_wast = . if hc72 >= 9996
+replace sev_wast = 1 if hc72 < -300 & hv103 == 1
+label values sev_wast yesno
+tab sev_wast [iw=wt]
+
+// Wasted (WHZ < -2 SD)
+gen wast = 0 if hv103 == 1
+replace wast = . if hc72 >= 9996
+replace wast = 1 if hc72 < -200 & hv103 == 1
+label values wast yesno
+tab wast [iw=wt]
+```
+
+#### nfhs5
+
+```{r nutrition-hh}
+nut_hh <- nfhs5_table(con, "household_member") |>
+  dplyr::select(hv103, hc70, hc72, hv005, hv021, hv022) |>
+  dplyr::filter(hv103 == 1) |>
+  dplyr::mutate(
+    sev_stunt = dplyr::case_when(
+      hc70 >= 9996 ~ NA_integer_,
+      hc70 < -300L ~ 1L, TRUE ~ 0L
+    ),
+    stunt = dplyr::case_when(
+      hc70 >= 9996 ~ NA_integer_,
+      hc70 < -200L ~ 1L, TRUE ~ 0L
+    ),
+    haz = dplyr::if_else(hc70 < 996, hc70 / 100, NA_real_),
+    sev_wast = dplyr::case_when(
+      hc72 >= 9996 ~ NA_integer_,
+      hc72 < -300L ~ 1L, TRUE ~ 0L
+    ),
+    wast = dplyr::case_when(
+      hc72 >= 9996 ~ NA_integer_,
+      hc72 < -200L ~ 1L, TRUE ~ 0L
+    )
+  ) |>
+  dplyr::collect()
+
+# Household member recode uses hv005/hv021/hv022 (not v005/v021/v022)
+design_hh <- survey::svydesign(
+  ids     = ~hv021,
+  strata  = ~hv022,
+  weights = ~ I(hv005 / 1e6),
+  data    = nut_hh,
+  nest    = TRUE
+)
+
+survey::svymean(~ sev_stunt + stunt + sev_wast + wast + haz, design_hh, na.rm = TRUE)
+```
+
+Key translation differences from the Stata code:
+
+- Stata's three-step `gen` / `replace missing` / `replace = 1` becomes a single
+  `case_when()` that handles all cases at once.
+- `[iw=wt]` (importance weights) maps to the full `svydesign` with `hv005 / 1e6`
+  as probability weights; importance weights do not account for clustering or
+  stratification, so `svymean()` gives correct standard errors while `tab [iw=wt]`
+  does not.
+- The household member recode uses `hv005`/`hv021`/`hv022`; the individual recode
+  uses `v005`/`v021`/`v022`. `nfhs5_svydesign()` is a convenience wrapper for the
+  individual recode only; use `svydesign()` directly for household data as above.
+
+---
+
 ## What nfhs5 does that Stata does not
 
 ### Query without loading

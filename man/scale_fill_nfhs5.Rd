@@ -10,7 +10,7 @@ scale_fill_nfhs5(palette = "qualitative", ...)
 \item{palette}{Name from \link{nfhs5_palettes} or a character vector of colours.
 Default \code{"qualitative"}.}
 
-\item{...}{Passed to \code{\link[ggplot2:scale_manual]{ggplot2::scale_fill_manual()}}.}
+\item{...}{Passed to \code{\link[ggplot2:scale_fill_manual]{ggplot2::scale_fill_manual()}}.}
 }
 \value{
 A ggplot2 scale.
