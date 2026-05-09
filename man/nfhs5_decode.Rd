@@ -7,7 +7,7 @@
 nfhs5_decode(df, con, variable, table, suffix = "_label")
 }
 \arguments{
-\item{df}{A collected (in-memory) data frame.}
+\item{df}{A collected data frame \strong{or} a lazy \code{tbl_dbi} from DuckDB.}
 
 \item{con}{Connection from \code{\link[=nfhs5_connect]{nfhs5_connect()}}.}
 
@@ -18,18 +18,27 @@ nfhs5_decode(df, con, variable, table, suffix = "_label")
 \item{suffix}{Suffix appended to the new column name. Default \code{"_label"}.}
 }
 \value{
-\code{df} with an additional \verb{<variable>_label} column.
+\code{df} with an additional \verb{<variable>_label} column. If \code{df} was lazy,
+the result is still lazy.
 }
 \description{
-Adds a character column next to a coded numeric column in a collected
-data frame.
+Adds a character column next to a coded numeric column. Works on both
+in-memory data frames and lazy \code{tbl_dbi} objects. When the input is lazy
+the decoding is performed as a DuckDB LEFT JOIN (no \code{collect()} needed).
 }
 \examples{
 \dontrun{
+# In-memory (existing usage)
 ind_small <- nfhs5_table(con, "individual") |>
   dplyr::select(caseid, v025) |>
   dplyr::collect()
-
 nfhs5_decode(ind_small, con, v025, table = "individual")
+
+# Lazy (DuckDB-native, no collect needed)
+nfhs5_table(con, "individual") |>
+  dplyr::select(caseid, v025) |>
+  nfhs5_decode(con, v025, table = "individual") |>
+  head(5) |>
+  dplyr::collect()
 }
 }

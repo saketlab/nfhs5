@@ -69,32 +69,68 @@ nfhs5_val_labels <- function(con, variable, table = NULL, as_vector = FALSE) {
 
 #' Decode a numeric variable to its value labels
 #'
-#' Adds a character column next to a coded numeric column in a collected
-#' data frame.
+#' Adds a character column next to a coded numeric column. Works on both
+#' in-memory data frames and lazy `tbl_dbi` objects. When the input is lazy
+#' the decoding is performed as a DuckDB LEFT JOIN (no `collect()` needed).
 #'
-#' @param df A collected (in-memory) data frame.
+#' @param df A collected data frame **or** a lazy `tbl_dbi` from DuckDB.
 #' @param con Connection from [nfhs5_connect()].
 #' @param variable Unquoted column name to decode.
 #' @param table Table name used to look up the correct value labels.
 #' @param suffix Suffix appended to the new column name. Default `"_label"`.
 #'
-#' @return `df` with an additional `<variable>_label` column.
+#' @return `df` with an additional `<variable>_label` column. If `df` was lazy,
+#'   the result is still lazy.
 #' @export
 #'
 #' @examples
 #' \dontrun{
+#' # In-memory (existing usage)
 #' ind_small <- nfhs5_table(con, "individual") |>
 #'   dplyr::select(caseid, v025) |>
 #'   dplyr::collect()
-#'
 #' nfhs5_decode(ind_small, con, v025, table = "individual")
+#'
+#' # Lazy (DuckDB-native, no collect needed)
+#' nfhs5_table(con, "individual") |>
+#'   dplyr::select(caseid, v025) |>
+#'   nfhs5_decode(con, v025, table = "individual") |>
+#'   head(5) |>
+#'   dplyr::collect()
 #' }
 nfhs5_decode <- function(df, con, variable, table, suffix = "_label") {
   var_str <- rlang::as_name(rlang::enquo(variable))
-  lbl_vec <- nfhs5_val_labels(con, var_str, table = table, as_vector = TRUE)
   new_col <- paste0(var_str, suffix)
+
+  if (inherits(df, "tbl_lazy")) {
+    return(.decode_lazy(df, con, var_str, table, new_col))
+  }
+
+  lbl_vec <- nfhs5_val_labels(con, var_str, table = table, as_vector = TRUE)
   df[[new_col]] <- lbl_vec[as.character(df[[var_str]])]
   df
+}
+
+
+.decode_lazy <- function(lazy_tbl, con, var_str, table, new_col) {
+  labels_tbl <- dplyr::tbl(con, dplyr::sql("SELECT * FROM labels.meta_value_labels")) |>
+    dplyr::filter(.data$variable == var_str, .data$table_name == table) |>
+    dplyr::select("value", "label") |>
+    dplyr::distinct()
+
+  # Unique join-key avoids column collisions across multiple decode calls.
+  join_key <- paste0(".decode_key_", var_str)
+  labels_tbl <- dplyr::mutate(labels_tbl, !!join_key := .data$value) |>
+    dplyr::select(dplyr::all_of(join_key), !!new_col := "label")
+
+  # meta_value_labels.value is DOUBLE; data columns may be INTEGER
+  lazy_tbl <- dplyr::mutate(
+    lazy_tbl,
+    !!join_key := dplyr::sql(paste0("CAST(", var_str, " AS DOUBLE)"))
+  )
+
+  result <- dplyr::left_join(lazy_tbl, labels_tbl, by = join_key)
+  dplyr::select(result, -dplyr::all_of(join_key))
 }
 
 

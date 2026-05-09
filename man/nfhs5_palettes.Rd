@@ -9,6 +9,9 @@ A named list of character vectors.
 \usage{
 nfhs5_palettes
 }
+\value{
+A named list of character vectors of hex colour codes.
+}
 \description{
 A named list of character vectors, each a ready-to-use colour ramp.
 }

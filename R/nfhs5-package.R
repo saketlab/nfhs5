@@ -34,5 +34,13 @@
 #' nfhs5_disconnect(con)
 #' ```
 #'
+#' @importFrom rlang .data := %||%
+#' @importFrom ggplot2 %+replace%
+#' @importFrom dbplyr sql
 #' @keywords internal
 "_PACKAGE"
+
+# Column names used in NSE contexts (dplyr::select, dplyr::rename, etc.)
+utils::globalVariables(c(
+  "state_join", "table_name", "variable", "variable_label", "topic"
+))

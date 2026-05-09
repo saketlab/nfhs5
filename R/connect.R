@@ -52,6 +52,7 @@ nfhs5_connect <- function(data_dir = getOption("nfhs5.data_dir"), read_only = TR
   )
 
   register_views(con)
+  .register_cmc_macros(con)
 
   attr(con, "nfhs5_data_dir") <- data_dir
   cli::cli_alert_success(
@@ -61,9 +62,24 @@ nfhs5_connect <- function(data_dir = getOption("nfhs5.data_dir"), read_only = TR
 }
 
 
+# SQL equivalents of nfhs5_cmc_year/month/date() for use in lazy pipelines.
+.register_cmc_macros <- function(con) {
+  DBI::dbExecute(con,
+    "CREATE OR REPLACE MACRO cmc_year(cmc) AS
+     1900 + CAST(FLOOR((cmc - 1) / 12) AS INTEGER)")
+  DBI::dbExecute(con,
+    "CREATE OR REPLACE MACRO cmc_month(cmc) AS
+     CAST(((CAST(cmc AS INTEGER) - 1) % 12) + 1 AS INTEGER)")
+  DBI::dbExecute(con,
+    "CREATE OR REPLACE MACRO cmc_date(cmc) AS
+     MAKE_DATE(cmc_year(cmc), cmc_month(cmc), 1)")
+}
+
+
 #' Disconnect from NFHS-5
 #'
 #' @param con Connection returned by [nfhs5_connect()].
+#' @return Invisibly `NULL`.
 #' @export
 nfhs5_disconnect <- function(con) {
   DBI::dbDisconnect(con, shutdown = TRUE)

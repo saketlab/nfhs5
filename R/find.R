@@ -57,11 +57,12 @@
 #      at least one of its possible tables is in the view's covered tables.
 # Returns the first matching view name, or NULL if none found.
 .resolve_view <- function(con, variables) {
-  if (length(variables) == 0) {
-    return(NULL)
-  }
+  if (length(variables) == 0) return(NULL)
+
   vars_lower <- unique(tolower(variables))
-  placeholders <- paste(rep("?", length(vars_lower)), collapse = ", ")
+  n_vars <- length(vars_lower)
+  placeholders <- paste(rep("?", n_vars), collapse = ", ")
+
   q <- sprintf(
     "SELECT variable, table_name
      FROM labels.meta_variable_labels
@@ -71,24 +72,18 @@
     DBI::dbGetQuery(con, q, params = as.list(vars_lower)),
     error = function(e) NULL
   )
-  if (is.null(rows) || nrow(rows) == 0) {
-    return(NULL)
-  }
+  if (is.null(rows) || nrow(rows) == 0) return(NULL)
 
-  # For each requested variable: which tables contain it?
   var_tables <- split(rows$table_name, rows$variable)
 
-  # Single-table shortcut: if all vars share exactly one common table, use it
+  # Single table containing all variables
   common <- Reduce(intersect, var_tables)
-  if (length(common) >= 1) {
-    return(common[1])
-  }
+  if (length(common) >= 1) return(common[1])
 
-  # Multi-table: check each pre-joined view
+  # Check pre-joined views
   for (view_name in NFHS5_VIEW_NAMES) {
     spec <- NFHS5_JOINS[[view_name]]
     covers <- c(spec$left, spec$right)
-    # Every requested variable must have at least one of its tables in this view
     if (all(vapply(var_tables, function(tbls) any(tbls %in% covers), logical(1)))) {
       return(view_name)
     }

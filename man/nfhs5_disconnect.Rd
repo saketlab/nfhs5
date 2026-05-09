@@ -9,6 +9,9 @@ nfhs5_disconnect(con)
 \arguments{
 \item{con}{Connection returned by \code{\link[=nfhs5_connect]{nfhs5_connect()}}.}
 }
+\value{
+Invisibly \code{NULL}.
+}
 \description{
 Disconnect from NFHS-5
 }

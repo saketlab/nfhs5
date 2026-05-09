@@ -2,3 +2,13 @@
 ^\.Rproj\.user$
 ^\.positai$
 ^\.claude$
+^CLAUDE\.md$
+^plan\.md$
+^gaps\.md$
+^deploy_pages\.sh$
+^docs$
+^pkgdown$
+^_pkgdown\.yml$
+^questionnaire_data$
+^\.github$
+^vignettes/.*\.html$

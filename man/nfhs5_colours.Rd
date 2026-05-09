@@ -9,6 +9,9 @@ A named character vector.
 \usage{
 nfhs5_colours
 }
+\value{
+A named character vector of hex colour codes.
+}
 \description{
 A named character vector drawn from the Wong (2011) colorblind-safe palette.
 Names cover the demographic groups and socioeconomic categories that appear

@@ -159,52 +159,42 @@ nfhs5_birth_sequences <- function(con, by = NULL, max_parity = 8L) {
     cli::cli_abort("{.arg by} must be {.val NULL}, {.val \"state\"}, or {.val \"district\"}.")
   }
 
-  # Pull birth history: order + sex only (tiny subset of 1.27M rows)
   births <- nfhs5_table(con, "births") |>
-    dplyr::select(caseid, bord, b4) |>
-    dplyr::collect() |>
-    dplyr::mutate(
-      sex = dplyr::if_else(b4 == 1L, "M", "F", missing = NA_character_)
-    ) |>
-    dplyr::filter(!is.na(sex))
+    dplyr::filter(!is.na(.data$b4)) |>
+    dplyr::mutate(sex = dplyr::if_else(.data$b4 == 1L, "M", "F")) |>
+    dplyr::select("caseid", "bord", "sex")
 
-  # Optionally join geography from individual table
-  geo_vars <- switch(by %||% "none",
-    state    = c("caseid", "v024"),
-    district = c("caseid", "v024", "sdist"),
-    "none"   = NULL
+  geo_cols <- switch(by %||% "none",
+    state    = "v024",
+    district = c("v024", "sdist"),
+    "none"   = character(0)
   )
-  if (!is.null(geo_vars)) {
+  if (length(geo_cols) > 0) {
     geo <- nfhs5_table(con, "individual") |>
-      dplyr::select(dplyr::all_of(geo_vars)) |>
-      dplyr::collect()
+      dplyr::select(dplyr::all_of(c("caseid", geo_cols)))
     births <- dplyr::left_join(births, geo, by = "caseid")
   }
 
-  # Group keys per mother include geography if requested
-  mother_keys <- c(setdiff(geo_vars, "caseid"), "caseid")
-  mother_keys <- mother_keys[mother_keys %in% names(births)]
+  mother_group <- c(geo_cols, "caseid")
 
-  # Build one sequence string per mother (bord=1 is first born)
   seqs <- births |>
-    dplyr::arrange(caseid, bord) |>
-    dplyr::group_by(dplyr::across(dplyr::all_of(mother_keys))) |>
+    dplyr::group_by(dplyr::across(dplyr::all_of(mother_group))) |>
     dplyr::summarise(
       parity   = dplyr::n(),
-      sequence = paste(sex, collapse = ""),
+      sequence = dplyr::sql("STRING_AGG(sex, '' ORDER BY bord)"),
       .groups  = "drop"
     )
 
-  if (is.finite(max_parity)) seqs <- dplyr::filter(seqs, parity <= max_parity)
+  if (is.finite(max_parity)) {
+    seqs <- dplyr::filter(seqs, .data$parity <= max_parity)
+  }
 
-  # Count sequences, drop caseid from grouping
-  count_keys <- c(setdiff(geo_vars, "caseid"), "parity", "sequence")
-  count_keys <- count_keys[count_keys %in% names(seqs)]
+  count_group <- c(geo_cols, "parity", "sequence")
 
   seqs |>
-    dplyr::count(dplyr::across(dplyr::all_of(count_keys)), name = "n") |>
-    dplyr::arrange(parity, dplyr::desc(n))
+    dplyr::group_by(dplyr::across(dplyr::all_of(count_group))) |>
+    dplyr::summarise(n = dplyr::n(), .groups = "drop") |>
+    dplyr::arrange(.data$parity, dplyr::desc(.data$n)) |>
+    dplyr::collect()
 }
 
-#' @importFrom rlang %||%
-NULL

@@ -175,11 +175,10 @@ nfhs5_domain <- function(con, domain, decode = TRUE) {
     return(lazy)
   }
 
-  df <- dplyr::collect(lazy)
   for (v in spec$decode_vars) {
-    if (v %in% names(df)) {
-      df <- nfhs5_decode(df, con, !!rlang::sym(v), table = spec$decode_table)
+    if (v %in% sel_vars) {
+      lazy <- nfhs5_decode(lazy, con, !!rlang::sym(v), table = spec$decode_table)
     }
   }
-  df
+  dplyr::collect(lazy)
 }

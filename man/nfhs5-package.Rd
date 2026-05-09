@@ -38,6 +38,15 @@ df |> nfhs5_decode(con, v190, table = "individual")
 nfhs5_disconnect(con)
 }\if{html}{\out{</div>}}
 }
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://saketkc.github.io/nfhs5/}
+  \item \url{https://github.com/saketkc/nfhs5}
+  \item Report bugs at \url{https://github.com/saketkc/nfhs5/issues}
+}
+
+}
 \author{
 \strong{Maintainer}: Saket Choudhary \email{saketkc@gmail.com}
 

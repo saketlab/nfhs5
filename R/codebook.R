@@ -26,45 +26,32 @@
 #'   dplyr::filter(grepl("anemia", variable_label, ignore.case = TRUE))
 #' }
 nfhs5_codebook <- function(con, table = NULL, browse = interactive()) {
-  # Pull variable labels
-  var_q <- "SELECT table_name AS \"table\", variable, variable_label
-                 FROM labels.meta_variable_labels"
-  var_params <- list()
-  if (!is.null(table)) {
-    var_q <- paste(var_q, "WHERE table_name = ?")
-    var_params <- list(table)
-  }
-  var_q <- paste(var_q, "ORDER BY table_name, variable")
-  vars <- tibble::as_tibble(DBI::dbGetQuery(con, var_q, params = var_params))
+  inner_filter <- if (!is.null(table)) "WHERE table_name = ?" else ""
+  outer_filter <- if (!is.null(table)) "WHERE v.table_name = ?" else ""
+  params <- if (!is.null(table)) list(table, table) else list()
 
-  # Pull value labels and collapse per variable × table
-  val_q <- "SELECT table_name, variable, value, label
-                 FROM labels.meta_value_labels"
-  val_params <- list()
-  if (!is.null(table)) {
-    val_q <- paste(val_q, "WHERE table_name = ?")
-    val_params <- list(table)
-  }
-  val_q <- paste(val_q, "ORDER BY table_name, variable, value")
-  vals <- tibble::as_tibble(DBI::dbGetQuery(con, val_q, params = val_params))
+  q <- sprintf("
+    SELECT
+      v.table_name AS \"table\",
+      v.variable,
+      v.variable_label,
+      COALESCE(agg.n_values, 0) AS n_values,
+      COALESCE(agg.value_labels, '') AS value_labels
+    FROM labels.meta_variable_labels v
+    LEFT JOIN (
+      SELECT table_name, variable,
+             COUNT(*) AS n_values,
+             STRING_AGG(CAST(value AS INTEGER) || '=' || label, '; '
+                        ORDER BY value) AS value_labels
+      FROM labels.meta_value_labels
+      %s
+      GROUP BY table_name, variable
+    ) agg ON v.table_name = agg.table_name AND v.variable = agg.variable
+    %s
+    ORDER BY v.table_name, v.variable
+  ", inner_filter, outer_filter)
 
-  val_summary <- vals |>
-    dplyr::group_by(table_name, variable) |>
-    dplyr::summarise(
-      n_values = dplyr::n(),
-      value_labels = paste(
-        paste0(value, "=", label),
-        collapse = "; "
-      ),
-      .groups = "drop"
-    ) |>
-    dplyr::rename("table" = table_name)
-
-  cb <- dplyr::left_join(vars, val_summary, by = c("table", "variable")) |>
-    dplyr::mutate(
-      n_values = dplyr::coalesce(n_values, 0L),
-      value_labels = dplyr::coalesce(value_labels, "")
-    )
+  cb <- tibble::as_tibble(DBI::dbGetQuery(con, q, params = params))
 
   if (browse) {
     .browse_codebook(cb)

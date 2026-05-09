@@ -66,10 +66,8 @@ nfhs5_svydesign <- function(df) {
     ))
   }
 
-  # Several NFHS-5 strata have a single PSU (small states/UTs).
-  # "adjust" centers the lone PSU at the stratum mean, contributing zero
-  # variance for that stratum.
-  options(survey.lonely.psu = "adjust")
+  old_opt <- options(survey.lonely.psu = "adjust")
+  on.exit(options(old_opt), add = TRUE)
 
   survey::svydesign(
     ids     = ~v021,

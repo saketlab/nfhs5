@@ -12,6 +12,7 @@
 #' `ggplot2::scale_fill_manual(values = nfhs5_colours[...])`.
 #'
 #' @format A named character vector.
+#' @return A named character vector of hex colour codes.
 #' @seealso [nfhs5_palettes], [scale_fill_nfhs5()], [scale_colour_nfhs5()]
 #' @export
 #'
@@ -73,6 +74,7 @@ nfhs5_colours <- c(
 #' or a raw character vector of hex colours.
 #'
 #' @format A named list of character vectors.
+#' @return A named list of character vectors of hex colour codes.
 #' @seealso [nfhs5_colours], [scale_fill_nfhs5()], [scale_fill_nfhs5_c()]
 #' @export
 #'
