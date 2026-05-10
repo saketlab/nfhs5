@@ -116,7 +116,7 @@
       <h1>nfhs5 for Stata Users</h1>
             
       
-
+      <small class="dont-index">Source: <a href="https://github.com/saketkc/nfhs5/blob/HEAD/vignettes/for-stata-users.Rmd" class="external-link"><code>vignettes/for-stata-users.Rmd</code></a></small>
       <div class="d-none name"><code>for-stata-users.Rmd</code></div>
     </div>
 
@@ -154,7 +154,7 @@ codebook PDF.</p>
 <h4 id="nfhs5">nfhs5<a class="anchor" aria-label="anchor" href="#nfhs5"></a>
 </h4>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va">nfhs5</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://saketkc.github.io/nfhs5/">nfhs5</a></span><span class="op">)</span></span>
 <span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="http://r-survey.r-forge.r-project.org/survey/" class="external-link">survey</a></span><span class="op">)</span></span>
 <span><span class="co">#&gt; Loading required package: grid</span></span>
 <span><span class="co">#&gt; Loading required package: Matrix</span></span>
@@ -521,7 +521,7 @@ one call across all 1.27M birth records.</p>
 <span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/arrange.html" class="external-link">arrange</a></span><span class="op">(</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/desc.html" class="external-link">desc</a></span><span class="op">(</span><span class="va">n</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 36 × 4</span></span></span>
 <span><span class="co">#&gt;     v024 parity sequence     n</span></span>
-<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span></span></span>
+<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span>  <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span>     9      2 FF        <span style="text-decoration: underline;">2</span>143</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span>    33      2 FF        <span style="text-decoration: underline;">1</span>815</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span>    36      2 FF        <span style="text-decoration: underline;">1</span>702</span></span>
@@ -561,7 +561,7 @@ registration).</p></li>
 <li>
 <p>Build the Parquet backend once:</p>
 <div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va">nfhs5</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://saketkc.github.io/nfhs5/">nfhs5</a></span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/nfhs5_build.html">nfhs5_build</a></span><span class="op">(</span>dta_root <span class="op">=</span> <span class="st">"~/data/IAIR7EFL"</span>, output_dir <span class="op">=</span> <span class="st">"~/data/nfhs5"</span><span class="op">)</span></span></code></pre></div>
 </li>
 <li>

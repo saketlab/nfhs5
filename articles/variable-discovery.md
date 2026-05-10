@@ -103,7 +103,7 @@ nfhs5_find(con, "education", table = "individual")
 [`nfhs5_codebook()`](https://saketkc.github.io/nfhs5/reference/nfhs5_codebook.md)
 returns every variable with its label and value labels collapsed into a
 single string. In an interactive session it opens a searchable
-`DT::datatable()`.
+[`DT::datatable()`](https://rdrr.io/pkg/DT/man/datatable.html).
 
 ``` r
 cb <- nfhs5_codebook(con, table = "individual", browse = FALSE)
@@ -114,7 +114,7 @@ nrow(cb)
 dplyr::filter(cb, grepl("wealth", variable_label, ignore.case = TRUE))
 #> # A tibble: 11 × 5
 #>    table      variable variable_label                      n_values value_labels
-#>    <chr>      <chr>    <chr>                                  <int> <chr>       
+#>    <chr>      <chr>    <chr>                                  <dbl> <chr>       
 #>  1 individual awfactw  all woman factor - wealth index            0 ""          
 #>  2 individual s190rs   wealth index within state - rural          5 "1=poorest;…
 #>  3 individual s190s    wealth index within state                  5 "1=poorest;…

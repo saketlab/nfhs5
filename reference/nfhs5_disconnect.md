@@ -14,3 +14,7 @@ nfhs5_disconnect(con)
 
   Connection returned by
   [`nfhs5_connect()`](https://saketkc.github.io/nfhs5/reference/nfhs5_connect.md).
+
+## Value
+
+Invisibly `NULL`.

@@ -12,6 +12,10 @@ nfhs5_palettes
 
 A named list of character vectors.
 
+## Value
+
+A named list of character vectors of hex colour codes.
+
 ## Details
 
 **Sequential**

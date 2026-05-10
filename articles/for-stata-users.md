@@ -415,7 +415,7 @@ seqs |>
   dplyr::arrange(desc(n))
 #> # A tibble: 36 × 4
 #>     v024 parity sequence     n
-#>    <dbl>  <int> <chr>    <int>
+#>    <dbl>  <dbl> <chr>    <dbl>
 #>  1     9      2 FF        2143
 #>  2    33      2 FF        1815
 #>  3    36      2 FF        1702

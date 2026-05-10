@@ -128,7 +128,7 @@
 </h2>
 <p>Download the NFHS-5 DTA files from <a href="https://dhsprogram.com/data/dataset_admin/index.cfm" class="external-link">DHS Program</a> (free registration required), then build the Parquet backend once:</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va">nfhs5</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://saketkc.github.io/nfhs5/">nfhs5</a></span><span class="op">)</span></span>
 <span></span>
 <span><span class="fu"><a href="reference/nfhs5_build.html">nfhs5_build</a></span><span class="op">(</span></span>
 <span>  dta_root   <span class="op">=</span> <span class="st">"~/data/IAIR7EFL"</span>,   <span class="co"># folder containing Births/, Children/, etc.</span></span>
@@ -140,7 +140,7 @@
 <h2 id="quick-start">Quick start<a class="anchor" aria-label="anchor" href="#quick-start"></a>
 </h2>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va">nfhs5</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://saketkc.github.io/nfhs5/">nfhs5</a></span><span class="op">)</span></span>
 <span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://dplyr.tidyverse.org" class="external-link">dplyr</a></span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">con</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/nfhs5_connect.html">nfhs5_connect</a></span><span class="op">(</span><span class="st">"~/data/nfhs5"</span><span class="op">)</span></span>
@@ -274,6 +274,8 @@
   </main><aside class="col-md-3"><div class="links">
 <h2 data-toc-skip>Links</h2>
 <ul class="list-unstyled">
+<li><a href="https://github.com/saketkc/nfhs5/" class="external-link">Browse source code</a></li>
+<li><a href="https://github.com/saketkc/nfhs5/issues" class="external-link">Report a bug</a></li>
 <li><a href="https://github.com/saketkc/nfhs5" class="external-link">Browse source code</a></li>
 <li><a href="https://github.com/saketkc/nfhs5/issues" class="external-link">Report a bug</a></li>
 </ul>

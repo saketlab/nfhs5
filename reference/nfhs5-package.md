@@ -31,6 +31,16 @@ Provides a lightweight interface to NFHS-5 unit-level microdata.
     # 6. Disconnect
     nfhs5_disconnect(con)
 
+## See also
+
+Useful links:
+
+- <https://saketkc.github.io/nfhs5/>
+
+- <https://github.com/saketkc/nfhs5>
+
+- Report bugs at <https://github.com/saketkc/nfhs5/issues>
+
 ## Author
 
 **Maintainer**: Saket Choudhary <saketkc@gmail.com>

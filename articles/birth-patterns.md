@@ -221,7 +221,7 @@ seqs <- nfhs5_birth_sequences(con)
 seqs
 #> # A tibble: 510 × 3
 #>    parity sequence     n
-#>     <int> <chr>    <int>
+#>     <dbl> <chr>    <dbl>
 #>  1      1 M        56814
 #>  2      1 F        42634
 #>  3      2 MM       56128
@@ -240,7 +240,7 @@ seqs
 seqs |> filter(parity == 2)
 #> # A tibble: 4 × 3
 #>   parity sequence     n
-#>    <int> <chr>    <int>
+#>    <dbl> <chr>    <dbl>
 #> 1      2 MM       56128
 #> 2      2 FM       52429
 #> 3      2 MF       49853
@@ -252,7 +252,7 @@ seqs |> filter(parity == 2)
 seqs |> filter(parity == 3)
 #> # A tibble: 8 × 3
 #>   parity sequence     n
-#>    <int> <chr>    <int>
+#>    <dbl> <chr>    <dbl>
 #> 1      3 FFM      19861
 #> 2      3 FMM      17273
 #> 3      3 MFM      16649
@@ -268,7 +268,7 @@ seqs |> filter(parity == 3)
 seqs |> filter(parity == 4)
 #> # A tibble: 16 × 3
 #>    parity sequence     n
-#>     <int> <chr>    <int>
+#>     <dbl> <chr>    <dbl>
 #>  1      4 FFFM      6206
 #>  2      4 FFMM      5666
 #>  3      4 FMFM      4613
@@ -307,7 +307,7 @@ seqs_state |>
 #> # A tibble: 36 × 5
 #> # Groups:   v024_label [36]
 #>    v024_label     sequence     n total   pct
-#>    <chr>          <chr>    <int> <int> <dbl>
+#>    <chr>          <chr>    <dbl> <dbl> <dbl>
 #>  1 lakshadweep    FF          67   278 0.241
 #>  2 kerala         FF         980  4271 0.229
 #>  3 meghalaya      FF         507  2293 0.221
@@ -340,7 +340,7 @@ seqs_district |>
 #> # A tibble: 10 × 6
 #> # Groups:   v024_label, sdist_label [10]
 #>    v024_label      sdist_label        sequence     n total   pct
-#>    <chr>           <chr>              <chr>    <int> <int> <dbl>
+#>    <chr>           <chr>              <chr>    <dbl> <dbl> <dbl>
 #>  1 kerala          ernakulam          MMM         14    58 0.241
 #>  2 kerala          idukki             MMM         22    99 0.222
 #>  3 bihar           saran              MMM         37   169 0.219

@@ -116,7 +116,7 @@
       <h1>Birth Patterns</h1>
             
       
-
+      <small class="dont-index">Source: <a href="https://github.com/saketkc/nfhs5/blob/HEAD/vignettes/birth-patterns.Rmd" class="external-link"><code>vignettes/birth-patterns.Rmd</code></a></small>
       <div class="d-none name"><code>birth-patterns.Rmd</code></div>
     </div>
 
@@ -125,7 +125,7 @@
 <p>NFHS-5 records every birth in a woman’s history: birth order, sex,
 and date for each child.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va">nfhs5</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://saketkc.github.io/nfhs5/">nfhs5</a></span><span class="op">)</span></span>
 <span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://dplyr.tidyverse.org" class="external-link">dplyr</a></span><span class="op">)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Attaching package: 'dplyr'</span></span>
@@ -327,7 +327,7 @@ male, second male, third female.</p>
 <span><span class="va">seqs</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 510 × 3</span></span></span>
 <span><span class="co">#&gt;    parity sequence     n</span></span>
-<span><span class="co">#&gt;     <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span></span></span>
+<span><span class="co">#&gt;     <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span>      1 M        <span style="text-decoration: underline;">56</span>814</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span>      1 F        <span style="text-decoration: underline;">42</span>634</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span>      2 MM       <span style="text-decoration: underline;">56</span>128</span></span>
@@ -344,7 +344,7 @@ male, second male, third female.</p>
 <span><span class="va">seqs</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">parity</span> <span class="op">==</span> <span class="fl">2</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 4 × 3</span></span></span>
 <span><span class="co">#&gt;   parity sequence     n</span></span>
-<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span></span></span>
+<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span>      2 MM       <span style="text-decoration: underline;">56</span>128</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span>      2 FM       <span style="text-decoration: underline;">52</span>429</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span>      2 MF       <span style="text-decoration: underline;">49</span>853</span></span>
@@ -354,7 +354,7 @@ male, second male, third female.</p>
 <span><span class="va">seqs</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">parity</span> <span class="op">==</span> <span class="fl">3</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 8 × 3</span></span></span>
 <span><span class="co">#&gt;   parity sequence     n</span></span>
-<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span></span></span>
+<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">1</span>      3 FFM      <span style="text-decoration: underline;">19</span>861</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">2</span>      3 FMM      <span style="text-decoration: underline;">17</span>273</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;">3</span>      3 MFM      <span style="text-decoration: underline;">16</span>649</span></span>
@@ -368,7 +368,7 @@ male, second male, third female.</p>
 <span><span class="va">seqs</span> <span class="op">|&gt;</span> <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">parity</span> <span class="op">==</span> <span class="fl">4</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 16 × 3</span></span></span>
 <span><span class="co">#&gt;    parity sequence     n</span></span>
-<span><span class="co">#&gt;     <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span></span></span>
+<span><span class="co">#&gt;     <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span>      4 FFFM      <span style="text-decoration: underline;">6</span>206</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span>      4 FFMM      <span style="text-decoration: underline;">5</span>666</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span>      4 FMFM      <span style="text-decoration: underline;">4</span>613</span></span>
@@ -406,7 +406,7 @@ and varies by state.</p>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 36 × 5</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># Groups:   v024_label [36]</span></span></span>
 <span><span class="co">#&gt;    v024_label     sequence     n total   pct</span></span>
-<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>          <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
+<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>          <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> lakshadweep    FF          67   278 0.241</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> kerala         FF         980  <span style="text-decoration: underline;">4</span>271 0.229</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> meghalaya      FF         507  <span style="text-decoration: underline;">2</span>293 0.221</span></span>
@@ -439,7 +439,7 @@ and varies by state.</p>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 10 × 6</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># Groups:   v024_label, sdist_label [10]</span></span></span>
 <span><span class="co">#&gt;    v024_label      sdist_label        sequence     n total   pct</span></span>
-<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>           <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>              <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
+<span><span class="co">#&gt;    <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>           <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>              <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span> <span style="color: #949494; font-style: italic;">&lt;dbl&gt;</span></span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 1</span> kerala          ernakulam          MMM         14    58 0.241</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 2</span> kerala          idukki             MMM         22    99 0.222</span></span>
 <span><span class="co">#&gt; <span style="color: #BCBCBC;"> 3</span> bihar           saran              MMM         37   169 0.219</span></span>

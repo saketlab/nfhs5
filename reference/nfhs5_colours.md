@@ -14,6 +14,10 @@ nfhs5_colours
 
 A named character vector.
 
+## Value
+
+A named character vector of hex colour codes.
+
 ## Details
 
 Use with `ggplot2::scale_colour_manual(values = nfhs5_colours[...])` or
