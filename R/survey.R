@@ -66,8 +66,7 @@ nfhs5_svydesign <- function(df) {
     ))
   }
 
-  old_opt <- options(survey.lonely.psu = "adjust")
-  on.exit(options(old_opt), add = TRUE)
+  options(survey.lonely.psu = "adjust")
 
   survey::svydesign(
     ids     = ~v021,
