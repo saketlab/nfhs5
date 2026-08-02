@@ -1,0 +1,185 @@
+url: https://nfhs5.saketlab.org
+
+development:
+  mode: auto
+
+template:
+  bootstrap: 5
+  light-switch: true
+  preset: default
+  bslib:
+    primary: "#c07828"
+    secondary: "#6b7689"
+    body-bg: "#f8f7f9"
+    body-color: "#171923"
+    border-color: "#dcdae0"
+    border-radius: "6px"
+    font-size-base: "1rem"
+    headings-font-weight: "700"
+    base_font: {google: "Albert Sans"}
+    heading_font: {google: "Albert Sans"}
+    code_font: {google: "JetBrains Mono"}
+  includes:
+    in_header: |
+      <script>
+        (function(){
+          var stored = localStorage.getItem('bs-color-scheme');
+          if (!stored) {
+            stored = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+          }
+          document.documentElement.setAttribute('data-bs-theme', stored);
+        })();
+      </script>
+      <meta name="keywords" content="NFHS-5, India, National Family Health Survey, R package, DHS microdata, DuckDB, Parquet, health data, demographic analysis">
+      <meta name="author" content="Saket Choudhary">
+      <meta name="robots" content="noindex, nofollow">
+      <meta name="googlebot" content="noindex, nofollow">
+      <link rel="canonical" href="https://nfhs5.saketlab.org">
+      <meta property="og:type" content="website">
+      <meta property="og:url" content="https://nfhs5.saketlab.org">
+      <meta property="og:title" content="nfhs5 - NFHS-5 Microdata for R">
+      <meta property="og:description" content="R package for querying NFHS-5 unit-level microdata via DuckDB and Parquet. Covers 1.27M women across 707 districts and 36 states of India.">
+      <meta property="og:site_name" content="nfhs5">
+      <meta property="og:locale" content="en_US">
+      <meta name="twitter:card" content="summary_large_image">
+      <meta name="twitter:title" content="nfhs5 - NFHS-5 Microdata for R">
+      <meta name="twitter:description" content="Query NFHS-5 unit-level microdata via DuckDB and Parquet: 1.27M women, 707 districts, 36 states.">
+      <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "nfhs5",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "Windows, macOS, Linux",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "description": "R package for querying NFHS-5 (National Family Health Survey, Round 5) unit-level microdata stored as Parquet files, covering 1.27M women across 707 districts and 36 states of India.",
+        "author": {
+          "@type": "Person",
+          "name": "Saket Choudhary",
+          "url": "https://saketlab.org"
+        },
+        "url": "https://nfhs5.saketlab.org",
+        "downloadUrl": "https://github.com/saketkc/nfhs5",
+        "softwareVersion": "0.1.0",
+        "programmingLanguage": "R"
+      }
+      </script>
+
+home:
+  title: "nfhs5 - NFHS-5 Microdata for R"
+  description: >
+    R package for querying NFHS-5 (National Family Health Survey, Round 5)
+    unit-level microdata stored as Parquet files. Uses DuckDB as the query
+    engine and exposes labelled survey variables through helper functions
+    for variable discovery, decoding, and geographic mapping.
+
+  links:
+  - text: Browse source code
+    href: https://github.com/saketkc/nfhs5
+  - text: Report a bug
+    href: https://github.com/saketkc/nfhs5/issues
+
+navbar:
+  structure:
+    left:  [reference]
+    right: [search, github, lightswitch]
+
+  components:
+    reference:
+      text: Reference
+      href: reference/index.html
+
+    github:
+      icon: fab fa-github fa-lg
+      href: https://github.com/saketlab/nfhs5
+      aria-label: GitHub
+
+reference:
+- title: "Setup"
+  desc: "Connect to the NFHS-5 DuckDB + Parquet backend"
+  contents:
+  - nfhs5_connect
+  - nfhs5_disconnect
+  - nfhs5_build
+
+- title: "Data Access"
+  desc: "Query tables and pre-built analytical domains"
+  contents:
+  - nfhs5_table
+  - nfhs5_tables
+  - nfhs5_domain
+  - nfhs5_domains
+  - nfhs5_views
+  - nfhs5_cross
+
+- title: "Variable Discovery"
+  desc: "Search and browse variables and value labels"
+  contents:
+  - nfhs5_find
+  - nfhs5_search_vars
+  - nfhs5_codebook
+  - nfhs5_render_codebook
+  - nfhs5_var_label
+  - nfhs5_val_labels
+  - nfhs5_decode
+  - nfhs5_var_manifest
+
+- title: "Questionnaire wording"
+  desc: "Full verbatim survey questions behind the recode variables"
+  contents:
+  - nfhs5_questions
+  - nfhs5_question_forms
+
+- title: "Survey Analysis"
+  desc: "Create design-aware survey objects for weighted estimates and models"
+  contents:
+  - nfhs5_svydesign
+
+- title: "Geographic Grouping"
+  desc: "Group by state or district, attach map geometry"
+  contents:
+  - nfhs5_by_state
+  - nfhs5_by_district
+  - nfhs5_attach_geometry
+
+- title: "Date Utilities"
+  desc: "Convert DHS Century-Month Codes to calendar dates"
+  contents:
+  - nfhs5_cmc_year
+  - nfhs5_cmc_month
+  - nfhs5_cmc_date
+
+- title: "Birth Sequence Analysis"
+  desc: "Tabulate child gender sequences by parity"
+  contents:
+  - nfhs5_birth_sequences
+
+- title: "Visualization"
+  desc: "Theme, colour palettes, and ggplot2 scales for NFHS-5 plots"
+  contents:
+  - theme_nfhs5
+  - nfhs5_colours
+  - nfhs5_palettes
+  - scale_fill_nfhs5
+  - scale_colour_nfhs5
+  - scale_fill_nfhs5_c
+  - scale_colour_nfhs5_c
+  - scale_fill_nfhs5_diverging
+  - scale_x_percent
+  - scale_y_percent
+
+authors:
+  Saket Choudhary:
+    href: https://github.com/saketkc
+
+footer:
+  structure:
+    left: developed_by
+    right: built_with
+  components:
+    developed_by: "Developed by [Saket Choudhary](https://saketlab.org)"
+    built_with: "Built with [pkgdown](https://pkgdown.r-lib.org/)"

@@ -1,0 +1,82 @@
+on:
+  push:
+    branches: [main, master]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+name: pkgdown
+
+permissions:
+  contents: read
+
+jobs:
+  pkgdown:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pkgdown-${{ github.event_name != 'pull_request' || github.run_id }}
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: r-lib/actions/setup-pandoc@v2
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::pkgdown, local::.
+          needs: website
+
+      - name: Build pkgdown site
+        run: |
+          # Vignettes need NFHS-5 parquet data not available in CI.
+          # Build site without running vignette code - articles show
+          # the source code as examples.
+          pkgdown::build_site(
+            new_process = FALSE,
+            install = FALSE,
+            lazy = FALSE,
+            devel = FALSE
+          )
+        shell: Rscript {0}
+
+      - name: Prepare deploy directory
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.HOSTINGER_HOST }}
+          username: ${{ secrets.HOSTINGER_USER }}
+          key: ${{ secrets.HOSTINGER_SSH_KEY }}
+          port: ${{ secrets.HOSTINGER_PORT || 22 }}
+          script: |
+            mkdir -p /var/www/r-pkgdown/nfhs5/docs.new
+
+      - name: Upload site
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.HOSTINGER_HOST }}
+          username: ${{ secrets.HOSTINGER_USER }}
+          key: ${{ secrets.HOSTINGER_SSH_KEY }}
+          port: ${{ secrets.HOSTINGER_PORT || 22 }}
+          source: "docs/*"
+          target: "/var/www/r-pkgdown/nfhs5/docs.new/"
+          strip_components: 1
+          overwrite: true
+
+      - name: Swap live site
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.HOSTINGER_HOST }}
+          username: ${{ secrets.HOSTINGER_USER }}
+          key: ${{ secrets.HOSTINGER_SSH_KEY }}
+          port: ${{ secrets.HOSTINGER_PORT || 22 }}
+          script: |
+            rm -rf /var/www/r-pkgdown/nfhs5/docs.old
+            mv /var/www/r-pkgdown/nfhs5/docs /var/www/r-pkgdown/nfhs5/docs.old 2>/dev/null || true
+            mv /var/www/r-pkgdown/nfhs5/docs.new /var/www/r-pkgdown/nfhs5/docs
+            rm -rf /var/www/r-pkgdown/nfhs5/docs.old
+            echo "Deployed nfhs5 to https://nfhs5.saketlab.org"
