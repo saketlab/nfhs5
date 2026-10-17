@@ -1,0 +1,231 @@
+---
+title: "Seasonality of Births"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Seasonality of Births}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+
+
+NFHS-5 records the month and year of birth of each child in the birth
+histories. It also records the birth dates of the women and men that it
+interviewed. This vignette shows if some months have more births than others.
+It also compares the pattern of the children with the pattern of their
+parents' generation.
+
+
+``` r
+library(nfhs5)
+library(dplyr)
+library(ggplot2)
+
+con <- nfhs5_connect("~/data/nfhs5")
+#> ✔ Connected. 8 table(s): births, children, couples, fieldworker, household_member, household, individual, men
+```
+
+## Variables
+
+`nfhs5_find()` searches variable labels in every table:
+
+
+``` r
+nfhs5_find(con, "date of birth")
+#> # A tibble: 95 × 4
+#>    variable table    variable_label      join_hint    
+#>    <chr>    <chr>    <chr>               <chr>        
+#>  1 b3       births   date of birth (cmc) mother_birth 
+#>  2 v011     births   date of birth (cmc) mother_birth 
+#>  3 b3       children date of birth (cmc) mother_child 
+#>  4 v011     children date of birth (cmc) mother_child 
+#>  5 b3_01    couples  date of birth (cmc) mother_couple
+#>  6 b3_02    couples  date of birth (cmc) mother_couple
+#>  7 b3_03    couples  date of birth (cmc) mother_couple
+#>  8 b3_04    couples  date of birth (cmc) mother_couple
+#>  9 b3_05    couples  date of birth (cmc) mother_couple
+#> 10 b3_06    couples  date of birth (cmc) mother_couple
+#> # ℹ 85 more rows
+```
+
+The three dates are `b3` (date of birth of the child, `births` table), `v011`
+(date of birth of the woman, `individual`) and `mv011` (date of birth of the
+man, `men`). All three are century-month codes (months since January 1900) and have no
+value labels:
+
+
+``` r
+nfhs5_val_labels(con, "b3", table = "births") # 0 rows: the column has integer codes only
+#> # A tibble: 0 × 2
+#> # ℹ 2 variables: value <dbl>, label <chr>
+nfhs5_val_labels(con, "v011", table = "individual") # 0 rows: the column has integer codes only
+#> # A tibble: 0 × 2
+#> # ℹ 2 variables: value <dbl>, label <chr>
+nfhs5_val_labels(con, "mv011", table = "men") # 0 rows: the column has integer codes only
+#> # A tibble: 0 × 2
+#> # ℹ 2 variables: value <dbl>, label <chr>
+```
+
+## Birth months by group
+
+`nfhs5_month_share()` converts a date column to the calendar month and returns
+the proportion of the total in each month. With proportions, you can compare
+groups of different sizes. "Mothers" and "Fathers" below are the birth months
+of all interviewed women and men. Not all of these respondents have a child.
+
+
+``` r
+child_months <- nfhs5_month_share(nfhs5_table(con, "births"), b3)
+mother_months <- nfhs5_month_share(nfhs5_table(con, "individual"), v011)
+father_months <- nfhs5_month_share(nfhs5_table(con, "men"), mv011)
+
+births <- bind_rows(Children = child_months, Mothers = mother_months, Fathers = father_months, .id = "group") |>
+  mutate(group = factor(group, levels = c("Children", "Mothers", "Fathers")))
+
+group_labels <- c(Children = "Children", Mothers = "Women", Fathers = "Men")
+```
+
+## National seasonality
+
+The dashed line shows an equal proportion of 8.33% for each month. But months
+have different lengths. With the same birth rate each day, February gets
+approximately 7.7% and a 31-day month gets 8.5%.
+
+
+``` r
+ggplot(births, aes(x = month_label, y = pct, colour = group, group = group)) +
+  geom_hline(
+    yintercept = 100 / 12, linetype = "dashed",
+    colour = "#aaaaaa", linewidth = 0.5
+  ) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2.5, shape = 21, fill = "white", stroke = 1.4) +
+  scale_colour_manual(values = nfhs5_colours, labels = group_labels) +
+  scale_y_percent(expand = expansion(mult = c(0.04, 0.06))) +
+  labs(
+    x = NULL,
+    y = "Share of births (%)",
+    colour = NULL,
+    title = "Birth month seasonality, NFHS-5",
+    caption = paste0(
+      "Source: NFHS-5 (2019-21)  |  ",
+      "Children n=", scales::comma(sum(child_months$n)),
+      "  Women n=", scales::comma(sum(mother_months$n)),
+      "  Men n=", scales::comma(sum(father_months$n))
+    )
+  ) +
+  theme_nfhs5()
+```
+
+<div class="figure">
+<img src="images/birth-month-seasonality-plot-national-1.png" alt="Birth month distribution for children, women, and men. Dashed line: equal proportion of 8.33% for each month." width="100%" />
+<p class="caption">Birth month distribution for children, women, and men. Dashed line: equal proportion of 8.33% for each month.</p>
+</div>
+
+## Months above and below an equal proportion
+
+The seasonal pattern is easier to see as the percentage-point difference from 8.33%.
+
+
+``` r
+uniform <- 100 / 12
+
+ggplot(births, aes(
+  x    = month_label,
+  y    = pct - uniform,
+  fill = pct - uniform > 0
+)) +
+  geom_col(width = 0.72, show.legend = FALSE) +
+  geom_hline(yintercept = 0, linewidth = 0.4, colour = "#333333") +
+  facet_wrap(~group, ncol = 1, strip.position = "left", labeller = as_labeller(group_labels)) +
+  scale_fill_manual(values = c("TRUE" = nfhs5_colours[["Urban"]], "FALSE" = nfhs5_colours[["Mothers"]])) +
+  scale_y_continuous(
+    labels = scales::label_number(suffix = "%", style_positive = "plus"),
+    expand = expansion(mult = c(0.06, 0.06))
+  ) +
+  labs(
+    x       = NULL,
+    y       = "Difference from 8.33% (percentage points)",
+    title   = "Monthly difference from an equal proportion, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21)"
+  ) +
+  theme_nfhs5() +
+  theme(strip.placement = "outside")
+```
+
+<div class="figure">
+<img src="images/birth-month-seasonality-plot-deviation-1.png" alt="Percentage-point difference from an equal proportion of 8.33% for each month. Blue: more than an equal proportion. Orange: less than an equal proportion." width="100%" />
+<p class="caption">Percentage-point difference from an equal proportion of 8.33% for each month. Blue: more than an equal proportion. Orange: less than an equal proportion.</p>
+</div>
+
+## Sex ratio at birth by month
+
+
+``` r
+# b4: 1 = male, 2 = female
+nfhs5_table(con, "births") |>
+  nfhs5_month_share(b3, by = "b4") |>
+  summarise(M = n[b4 == 1], F = n[b4 == 2], .by = c(month, month_label)) |>
+  mutate(sex_ratio = M / F) |>
+  arrange(month)
+#> # A tibble: 12 × 5
+#>    month month_label     M     F sex_ratio
+#>    <int> <fct>       <dbl> <dbl>     <dbl>
+#>  1     1 Jan         57020 51940      1.10
+#>  2     2 Feb         54073 48386      1.12
+#>  3     3 Mar         58200 52767      1.10
+#>  4     4 Apr         56274 51039      1.10
+#>  5     5 May         58885 53096      1.11
+#>  6     6 Jun         59486 53147      1.12
+#>  7     7 Jul         60143 54379      1.11
+#>  8     8 Aug         64084 58157      1.10
+#>  9     9 Sep         52948 47782      1.11
+#> 10    10 Oct         52896 48192      1.10
+#> 11    11 Nov         48501 44131      1.10
+#> 12    12 Dec         46500 42224      1.10
+```
+
+## Birth months of children by state
+
+
+``` r
+state_months <- nfhs5_table(con, "births") |>
+  nfhs5_month_share(b3, by = "v024") |>
+  nfhs5_decode(con, v024, table = "individual")
+
+ggplot(state_months, aes(x = month_label, y = v024_label, fill = pct)) +
+  geom_tile(colour = "white", linewidth = 0.5) +
+  scale_fill_distiller(
+    palette = "YlOrRd",
+    direction = 1,
+    name = "% of births\nin the state",
+    labels = scales::label_number(suffix = "%"),
+    guide = guide_colourbar(
+      barwidth = 0.7,
+      barheight = 10,
+      ticks.linewidth = 0.4
+    )
+  ) +
+  labs(
+    x       = NULL,
+    y       = NULL,
+    title   = "Children's birth month by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21)"
+  ) +
+  theme_nfhs5(base_size = 10) +
+  theme(
+    axis.text.y     = element_text(size = 8),
+    panel.grid      = element_blank(),
+    legend.position = "right"
+  )
+```
+
+<div class="figure">
+<img src="images/birth-month-seasonality-state-heatmap-1.png" alt="Proportion of the births of each state in each month. Red shows a high proportion of births. Yellow shows a low proportion." width="100%" />
+<p class="caption">Proportion of the births of each state in each month. Red shows a high proportion of births. Yellow shows a low proportion.</p>
+</div>
+
+
+``` r
+nfhs5_disconnect(con)
+```

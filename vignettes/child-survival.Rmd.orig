@@ -1,0 +1,156 @@
+---
+title: "Child Survival"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Child Survival}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  fig.path = "images/child-survival-",
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 9,
+  fig.height = 5.5,
+  dpi = 150,
+  out.width = "100%"
+)
+```
+
+The birth history of each woman in NFHS-5 records if each child is alive
+(`b5`). For children who died, it records the age at death in months (`b7`).
+This vignette calculates under-five and infant mortality from births in the
+five years before the interview, the DHS reference period.
+
+```{r packages}
+library(nfhs5)
+options(survey.lonely.psu = "adjust") # Some NFHS-5 strata have only one PSU
+library(dplyr)
+library(ggplot2)
+library(survey)
+
+con <- nfhs5_connect("~/data/nfhs5")
+```
+
+## Variables
+
+```{r find-vars}
+nfhs5_find(con, "child is alive")
+nfhs5_find(con, "age at death")
+nfhs5_val_labels(con, "b5", table = "births")
+nfhs5_var_label(con, "b3", table = "births") # date of birth (CMC)
+nfhs5_var_label(con, "b7", table = "births") # age at death in months
+nfhs5_var_label(con, "v008", table = "individual") # date of interview (CMC)
+```
+
+`b7` is a number of months and has no value labels. `b3` (date of birth
+of the child) and `v008` (interview date) are century-month codes: the number
+of months since January 1900. The difference `v008 - b3` is the age of the
+child in months at interview. The filter `v008 - b3 <= 60` keeps only the
+five-year period.
+
+## Build the five-year birth cohort
+
+`v008` is in the `individual` table. `b3`, `b5` and `b7` are in `births`.
+`nfhs5_cross()` gets all four through the `mother_birth` view, which
+connects each birth to its mother.
+
+Some children are alive at interview but less than 60 months old. These
+children did not complete the under-five risk period. If you count them as
+survivors, the mortality will be too low. `nfhs5_died_before()` returns 1 for
+a death before the cutoff age, and 0 for a child who lived past it. It
+returns `NA` if the child is too young for a result. The estimates do not
+include the `NA` cases.
+
+This method is easier than the synthetic-cohort life table in the official
+DHS reports (refer to the *Guide to DHS Statistics*). Thus, the results
+are a little different from the published rates.
+
+```{r cohort}
+surv_raw <- nfhs5_cross(con, c("b3", "b5", "b7", "v008", "v005", "v021", "v022", "v190"), table = "mother_birth") |>
+  filter(!is.na(b3), !is.na(b5), v008 - b3 >= 0, v008 - b3 <= 60) |>
+  collect() |>
+  mutate(
+    age_at_interview = v008 - b3,
+    # A child who is alive and less than the cutoff age gets NA, not 0
+    died_u5 = nfhs5_died_before(b5, b7, age_at_interview, months = 60),
+    died_inf = nfhs5_died_before(b5, b7, age_at_interview, months = 12)
+  )
+
+nrow(surv_raw)
+```
+
+## National rates
+
+```{r national}
+design <- nfhs5_svydesign(surv_raw)
+est <- svymean(~ died_u5 + died_inf, design, na.rm = TRUE)
+# for each 1,000 live births
+round(coef(est) * 1000, 1)
+```
+
+## By state
+
+```{r find-region}
+nfhs5_find(con, "region")
+```
+
+`v024` is the state.
+
+```{r by-state}
+# for each 1,000 live births
+state_surv <- nfhs5_svyby(design, ~died_u5, ~v024, scale = 1000) |>
+  nfhs5_decode(con, v024, table = "individual")
+```
+
+```{r state-bar, fig.height = 7, fig.cap = "The bars show the under-5 mortality rate (for each 1,000 live births) for each state in NFHS-5."}
+nfhs5_plot_ranked_bar(state_surv, died_u5, fill = nfhs5_colours[["Mothers"]]) +
+  labs(
+    y = "U5MR (for each 1,000 live births)",
+    title = "Under-5 mortality rate by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). The data are births in the 5-year reference period."
+  )
+```
+
+## State map
+
+```{r state-map, message = FALSE, fig.cap = "The map shows the under-5 mortality rate for each state."}
+nfhs5_plot_map(state_surv, died_u5, name = "U5MR") +
+  labs(
+    title   = "Under-5 mortality rate by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). The unit is deaths for each 1,000 live births."
+  )
+```
+
+## By wealth quintile
+
+```{r find-wealth}
+nfhs5_find(con, "wealth index")
+```
+
+`v190` is the wealth quintile (1 = poorest, 5 = richest).
+
+```{r by-wealth, fig.cap = "The bars show the under-5 mortality rate (for each 1,000 live births) for each wealth quintile. The error bars show the 95% confidence interval."}
+wealth_surv <- nfhs5_svyby(design, ~died_u5, ~v190, scale = 1000) |>
+  nfhs5_decode(con, v190, table = "individual")
+
+ggplot(wealth_surv, aes(x = v190_label, y = died_u5)) +
+  geom_col(fill = nfhs5_colours[["Urban"]], width = 0.65) +
+  geom_errorbar(
+    aes(ymin = died_u5_low, ymax = died_u5_high),
+    width = 0.3, linewidth = 0.6
+  ) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.1))) +
+  labs(
+    x = NULL, y = "U5MR (for each 1,000 live births)",
+    title = "Under-5 mortality rate by wealth quintile, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). Error bars: 95% CI."
+  ) +
+  theme_nfhs5()
+```
+
+```{r disconnect}
+nfhs5_disconnect(con)
+```

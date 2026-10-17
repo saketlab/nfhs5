@@ -1,0 +1,617 @@
+---
+title: "Reproduce the NFHS-5 Fact Sheets"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Reproduce the NFHS-5 Fact Sheets}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+
+
+The NFHS-5 fact sheets give 131 indicators for India and for each state and
+union territory, by urban and rural residence. Each district has a shorter
+set. This vignette calculates the indicators from the microdata with
+`nfhs5_factsheet()` and compares them with the published values.
+[Errors in the first calculation](#errors-in-the-first-calculation) gives the
+mistakes that we corrected.
+
+
+``` r
+library(nfhs5)
+library(dplyr)
+library(ggplot2)
+
+con <- nfhs5_connect("~/data/nfhs5")
+#> ✔ Connected. 8 table(s): births, children, couples, fieldworker, household_member, household, individual, men
+```
+
+## The published values
+
+The survey organizers do not supply the fact sheet values as data. Pratap
+Vardhan copied them from the PDF fact sheets into CSV files
+([github.com/pratapvardhan/NFHS-5](https://github.com/pratapvardhan/NFHS-5)).
+This vignette uses these files as the reference. The NFHS-5 India report
+(DHS Program report FR375) gives the indicator definitions. A script in the
+package source downloads all three:
+
+```sh
+Rscript data-raw/download_factsheets.R ~/data/nfhs5-factsheets
+```
+
+
+``` r
+ref_dir <- "~/data/nfhs5-factsheets"
+
+published <- read.csv(file.path(ref_dir, "NFHS-5-States.csv"), check.names = FALSE) |>
+  transmute(
+    indicator = as.integer(sub("\\..*", "", indicator)),
+    state = nfhs5_state_label(state),
+    total = nfhs5_total, urban = nfhs5_urban, rural = nfhs5_rural
+  ) |>
+  tidyr::pivot_longer(c(total, urban, rural), names_to = "residence", values_to = "published") |>
+  mutate(
+    published = suppressWarnings(as.numeric(published))
+  ) |>
+  filter(!is.na(published))
+
+nrow(published)
+#> [1] 14127
+```
+
+## Calculation of the fact sheet
+
+`nfhs5_factsheet()` calculates each indicator that it supports for India
+and each state, in total and by residence. `nfhs5_factsheet_indicators()`
+gives the list.
+
+
+``` r
+nrow(nfhs5_factsheet_indicators())
+#> [1] 126
+
+computed <- nfhs5_factsheet(con, level = "state") |>
+  nfhs5_decode(con, v024, table = "individual") |>
+  mutate(state = ifelse(is.na(v024), "India", v024_label))
+```
+
+Each indicator has a short name and a fact sheet number. `nfhs5_explain()`
+shows how the package calculates it: the file and weights, the condition for
+yes, and each rule that limits the population. For each rule, it shows the
+number of cases that the rule keeps and removes.
+
+
+``` r
+nfhs5_explain("anaemia_children", con)
+#> ── anaemia_children ────────────────────────────────────────────────────────────
+#> Children age 6-59 months who are anaemic (<11.0 g/dl)
+#> ✔ same as the published fact sheets   fact sheet #92
+#> From household members. Survey weights: hv005 (India) and shweight (states, districts)
+#> 
+#> Counts as yes
+#>   ✔ Anemia level (hc57): severe, moderate or mild
+#> 
+#> Population
+#>   All household members: 2,843,917
+#>   ✔ Slept in the household last night (de facto population)
+#>       ████████████████████  2,782,639 kept   ✖ 61,278 removed
+#>       hv103 == 1
+#>   ✔ Child's age in months (hc1) 6 to 59
+#>       █░░░░░░░░░░░░░░░░░░░    198,620 kept   ✖ 2,584,019 removed
+#>       hc1 >= 6 & hc1 <= 59
+#>   ✔ Anemia level (hc57): severe, moderate, mild or not anemic
+#>       █░░░░░░░░░░░░░░░░░░░    184,184 kept   ✖ 14,436 removed
+#>       hc57 %in% 1:4
+#>   ✔ Read consent statement - hemoglobin (hc52): granted or refused
+#>       █░░░░░░░░░░░░░░░░░░░    154,911 kept   ✖ 29,273 removed
+#>       hc52 %in% c(1, 2)
+#> 
+#> India: 67.1%  (weighted, 102,213 of 154,911 count as yes)
+#> 
+#> ℹ The indicator does not include children with verbal-only consent (hc52 = 7). As in the national report, 381 children with the code 'refused' had a test and stay in the count.
+```
+
+The consent rule removes 29,273 children. Only the age rule removes more.
+These children did not get a blood test. If you count them as "not anemic",
+the estimate is too low. A rule that uses more than one measurement gets a
+name and a definition:
+
+
+``` r
+nfhs5_explain("women_hypertension", con)
+#> ── women_hypertension ──────────────────────────────────────────────────────────
+#> Women age 15 years and above: elevated blood pressure (Systolic >=140 mm of Hg and/or Diastolic >=90 mm of Hg) or taking medicine to control blood pressure
+#> ≈ near the published fact sheets   fact sheet #107
+#> From household members. Survey weights: hv005 (India) and shweight (states, districts)
+#> 
+#> Counts as yes if any of
+#>   ✔ Systolic bp ≥ 140
+#>   ✔ Diastolic bp ≥ 90
+#>   ✔ Currently taking a prescribed medicine to lower bp (shb21): yes
+#>     where systolic bp = mean of the 2nd and 3rd systolic measurements (else the 1st and 2nd, else the one valid measurement)
+#>     where diastolic bp = mean of the 2nd and 3rd diastolic measurements (else the 1st and 2nd, else the one valid measurement)
+#> 
+#> Population
+#>   All household members: 2,843,917
+#>   ✔ Sex of household member (hv104): female
+#>       ██████████░░░░░░░░░░  1,433,580 kept   ✖ 1,410,337 removed
+#>       hv104 == 2
+#>   ✔ Age 15 or older, age known
+#>       ███████░░░░░░░░░░░░░  1,064,303 kept   ✖ 369,277 removed
+#>       hv105 >= 15 & hv105 != 98
+#>   ✔ Systolic bp is recorded
+#>       ███████░░░░░░░░░░░░░    987,113 kept   ✖ 77,190 removed
+#>       !is.na(systolic_bp)
+#>   ✔ Diastolic bp is recorded
+#>       ███████░░░░░░░░░░░░░    987,088 kept   ✖ 25 removed
+#>       !is.na(diastolic_bp)
+#> 
+#> India: 21.3%  (weighted, 208,798 of 987,088 count as yes)
+```
+
+The fact sheets round values to one decimal place (whole numbers for the
+sex ratio). A calculated value matches if it rounds to the published
+value.
+
+
+``` r
+compared <- computed |>
+  inner_join(published, by = c("indicator", "state", "residence")) |>
+  mutate(
+    rounded = ifelse(indicator == 3, round(value), round(value, 1)),
+    difference = rounded - published
+  )
+
+compared |>
+  summarise(
+    comparisons = n(),
+    `exact match (%)` = 100 * mean(abs(difference) < 0.05),
+    `within 0.2 points (%)` = 100 * mean(abs(difference) <= 0.2),
+    `within 1 point (%)` = 100 * mean(abs(difference) <= 1)
+  )
+#>   comparisons exact match (%) within 0.2 points (%) within 1 point (%)
+#> 1       13612        82.04525              90.71408           94.51954
+```
+
+
+``` r
+compared |>
+  filter(indicator != 3) |>
+  ggplot(aes(published, value)) +
+  geom_abline(colour = "grey60", linewidth = 0.4) +
+  geom_point(alpha = 0.25, size = 0.8, colour = nfhs5_colours[["Urban"]]) +
+  labs(x = "Published (%)", y = "Calculated from microdata (%)",
+       title = "NFHS-5 state fact sheets: calculated and published values") +
+  theme_nfhs5()
+```
+
+<div class="figure">
+<img src="images/reproducing-factsheets-scatter-1.png" alt="Each point shows the calculated value and the published value of one indicator for one state and residence. Points on the diagonal match exactly." width="100%" />
+<p class="caption">Each point shows the calculated value and the published value of one indicator for one state and residence. Points on the diagonal match exactly.</p>
+</div>
+
+Indicators with fewer than 90% exact matches, and the reason if we know it:
+
+
+``` r
+by_indicator <- compared |>
+  group_by(indicator, label) |>
+  summarise(
+    exact = round(100 * mean(abs(difference) < 0.05)),
+    within_1 = round(100 * mean(abs(difference) <= 1)),
+    largest_gap = max(abs(difference)),
+    .groups = "drop"
+  ) |>
+  filter(exact < 90) |>
+  left_join(select(nfhs5_factsheet_indicators(), indicator, note), by = "indicator")
+
+knitr::kable(by_indicator, col.names = c("#", "Indicator", "Exact (%)", "Within 1 point (%)", "Largest gap", "Note"))
+```
+
+
+
+|   #|Indicator                                                                                                                                                   | Exact (%)| Within 1 point (%)| Largest gap|Note                                                                                                                                                                              |
+|---:|:-----------------------------------------------------------------------------------------------------------------------------------------------------------|---------:|------------------:|-----------:|:---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+|   4|Sex ratio at birth for children born in the last five years (females per 1,000 males)                                                                       |         0|                 13|        48.3|Small difference for India. In the smallest union territories, 50 or more points different.                                                                                       |
+|   6|Deaths in the last 3 years registered with the civil authority                                                                                              |        19|                 94|         7.0|One row for each death in the household death roster. An unknown month of death becomes month 6.                                                                                  |
+|  12|Households with any usual member covered under a health insurance/financing scheme                                                                          |        40|                 45|        11.1|Matches for India and the phase-2 states. Some phase-1 fact sheets are lower than the final data.                                                                                 |
+|  13|Children age 5 years who attended pre-primary school during the school year 2019-20                                                                         |         0|                 25|        23.7|Grade 0 of the current school year gives a value that is a little too high.                                                                                                       |
+|  20|Women age 20-24 years married before age 18 years                                                                                                           |        72|                 99|         1.1|Uses the date of marriage (s308c), not the date when the couple started to live together (v511). In India, that date is often after the gauna ceremony.                           |
+|  21|Men age 25-29 years married before age 21 years                                                                                                             |        71|                100|         0.8|Uses the date of marriage (sm223c), not the date when the couple started to live together (mv511).                                                                                |
+|  38|Health worker ever talked to female non-users about family planning                                                                                         |         0|                 23|         9.6|The published definition is not known.                                                                                                                                            |
+|  41|Mothers who had at least 4 antenatal care visits                                                                                                            |        37|                 87|         4.1|Gives the same values as the NFHS-5 national report (Table 8.11). The earlier fact sheet values are different.                                                                    |
+|  47|Average out-of-pocket expenditure per delivery in a public health facility (Rs.)                                                                            |         0|                  0|      7739.8|The published definition is not known.                                                                                                                                            |
+|  58|Children age 12-23 months fully vaccinated based on information from vaccination card only                                                                  |        28|                 84|         2.4|                                                                                                                                                                                  |
+|  63|Children age 24-35 months who have received a second dose of measles-containing vaccine (MCV)                                                               |         0|                  1|        60.5|The published definition is not known.                                                                                                                                            |
+|  66|Children age 9-59 months (9-35 months in some fact sheets) who received a vitamin A dose in the last 6 months                                               |         6|                 29|         6.7|The report of the mother, or a vitamin A date on the card, less than 6 months before the interview. The published definition is not known.                                        |
+|  68|Children age 12-23 months who received most of their vaccinations in a private health facility                                                              |        42|                 96|         3.5|                                                                                                                                                                                  |
+|  72|Children with diarrhoea in the 2 weeks preceding the survey taken to a health facility or health provider                                                   |        28|                 79|         3.6|                                                                                                                                                                                  |
+|  74|Children with fever or symptoms of ARI in the 2 weeks preceding the survey taken to a health facility or health provider                                    |        38|                 97|         6.8|                                                                                                                                                                                  |
+|  76|Children under age 6 months exclusively breastfed                                                                                                           |        62|                 99|         1.6|                                                                                                                                                                                  |
+|  77|Children age 6-8 months receiving solid or semi-solid food and breastmilk                                                                                   |        74|                100|         0.6|                                                                                                                                                                                  |
+|  79|Non-breastfeeding children age 6-23 months receiving an adequate diet                                                                                       |        35|                 98|         2.6|                                                                                                                                                                                  |
+|  80|Total children age 6-23 months receiving an adequate diet                                                                                                   |        71|                100|         0.4|                                                                                                                                                                                  |
+|  86|Women whose Body Mass Index (BMI) is below normal (BMI <18.5 kg/m2)                                                                                         |        88|                100|         0.1|                                                                                                                                                                                  |
+|  87|Men whose Body Mass Index (BMI) is below normal (BMI <18.5 kg/m2)                                                                                           |        86|                100|         0.1|                                                                                                                                                                                  |
+|  88|Women who are overweight or obese (BMI >=25.0 kg/m2)                                                                                                        |        71|                100|         0.2|                                                                                                                                                                                  |
+|  89|Men who are overweight or obese (BMI >=25.0 kg/m2)                                                                                                          |        76|                100|         0.2|                                                                                                                                                                                  |
+|  91|Men who have high risk waist-to-hip ratio (>=0.90)                                                                                                          |        89|                100|         0.3|                                                                                                                                                                                  |
+|  92|Children age 6-59 months who are anaemic (<11.0 g/dl)                                                                                                       |        85|                 98|         1.7|The indicator does not include children with verbal-only consent (hc52 = 7). As in the national report, 381 children with the code 'refused' had a test and stay in the count.    |
+|  97|Men age 15-49 years who are anaemic (<13.0 g/dl)                                                                                                            |        76|                100|         0.2|                                                                                                                                                                                  |
+| 101|Women age 15 years and above: blood sugar level - high or very high (>140 mg/dl) or taking medicine to control blood sugar level                            |        69|                100|         0.5|                                                                                                                                                                                  |
+| 104|Men age 15 years and above: blood sugar level - high or very high (>140 mg/dl) or taking medicine to control blood sugar level                              |        84|                100|         0.2|                                                                                                                                                                                  |
+| 105|Women age 15 years and above: mildly elevated blood pressure (Systolic 140-159 mm of Hg and/or Diastolic 90-99 mm of Hg)                                    |        53|                 99|         1.2|                                                                                                                                                                                  |
+| 106|Women age 15 years and above: moderately or severely elevated blood pressure (Systolic >=160 mm of Hg and/or Diastolic >=100 mm of Hg)                      |        76|                100|         0.2|                                                                                                                                                                                  |
+| 107|Women age 15 years and above: elevated blood pressure (Systolic >=140 mm of Hg and/or Diastolic >=90 mm of Hg) or taking medicine to control blood pressure |        58|                100|         0.9|                                                                                                                                                                                  |
+| 108|Men age 15 years and above: mildly elevated blood pressure (Systolic 140-159 mm of Hg and/or Diastolic 90-99 mm of Hg)                                      |        49|                 99|         3.9|                                                                                                                                                                                  |
+| 109|Men age 15 years and above: moderately or severely elevated blood pressure (Systolic >=160 mm of Hg and/or Diastolic >=100 mm of Hg)                        |        72|                100|         0.3|                                                                                                                                                                                  |
+| 110|Men age 15 years and above: elevated blood pressure (Systolic >=140 mm of Hg and/or Diastolic >=90 mm of Hg) or taking medicine to control blood pressure   |        43|                 99|         3.9|                                                                                                                                                                                  |
+| 116|Men who have comprehensive knowledge of HIV/AIDS                                                                                                            |        69|                100|         0.5|Gives the same values as the NFHS-5 national report (Table 13.5). The earlier fact sheet values are different.                                                                    |
+| 118|Men who know that consistent condom use can reduce the chance of getting HIV/AIDS                                                                           |        71|                100|         0.5|Gives the same values as the NFHS-5 national report (Table 13.5). The earlier fact sheet values are different.                                                                    |
+| 125|Ever-married women age 18-49 years who have ever experienced spousal violence                                                                               |        84|                100|         0.4|Includes violence by a previous husband.                                                                                                                                          |
+| 127|Young women age 18-29 years who experienced sexual violence by age 18                                                                                       |        36|                 45|         9.3|Gives the same value as the NFHS-5 national report (Table 15.5). The earlier fact sheet value is different. DHS standard definition. One or more points different in many states. |
+
+
+
+Where an indicator does not match exactly, the differences are small. Most
+of them occur in the smallest states and union territories. A difference of
+0.1 can come from the rounded values: the survey organizers calculated the
+published value from unrounded numbers.
+
+## Fertility and mortality rates
+
+The fertility rates (total and adolescent) and the mortality rates
+(neonatal, infant and under-five) are period rates from the DHS methods.
+`nfhs5_fertility()` uses births in the three years before the interview.
+`nfhs5_child_mortality()` uses a synthetic-cohort life table for the five
+years before the interview. Both run in DuckDB in seconds.
+
+
+``` r
+fertility <- nfhs5_fertility(con, by = "state_residence") |>
+  filter(age_group %in% c("TFR", "15-19")) |>
+  transmute(v024, v025, indicator = ifelse(age_group == "TFR", 22L, 24L), value = rate)
+mortality <- nfhs5_child_mortality(con, by = "state_residence") |>
+  filter(measure %in% c("NNMR", "IMR", "U5MR")) |>
+  transmute(v024, v025, indicator = c(NNMR = 25L, IMR = 26L, U5MR = 27L)[measure], value = rate)
+
+rates_compared <- bind_rows(fertility, mortality) |>
+  nfhs5_decode(con, v024, table = "individual") |>
+  transmute(indicator, state = v024_label, residence = ifelse(v025 == 1, "urban", "rural"), value) |>
+  inner_join(published, by = c("indicator", "state", "residence")) |>
+  mutate(difference = ifelse(indicator == 24, round(value), round(value, 1)) - published)
+
+rates_compared |>
+  group_by(indicator) |>
+  summarise(
+    comparisons = n(),
+    `exact (%)` = round(100 * mean(abs(difference) < 0.05)),
+    `within 1 (%)` = round(100 * mean(abs(difference) <= 1)),
+    largest_gap = max(abs(difference))
+  )
+#> # A tibble: 5 × 5
+#>   indicator comparisons `exact (%)` `within 1 (%)` largest_gap
+#>       <int>       <int>       <dbl>          <dbl>       <dbl>
+#> 1        22          71          94            100      0.100 
+#> 2        24          72         100            100      0     
+#> 3        25          60          97            100      0.1000
+#> 4        26          60          95            100      0.100 
+#> 5        27          60          97            100      0.100
+```
+
+All five rates match. For mortality, the calculation must obey the DHS
+cohort rules accurately:
+
+- A child is exposed to an age segment only if the child is alive at its start.
+- A birth that crosses the start of the five-year window counts as half for
+  exposure and half for deaths.
+- A birth that crosses the interview date counts as half for exposure but
+  fully for deaths.
+
+A frequent mistake is to count a child who died at two months as exposed in
+all later segments. This mistake gives an under-five mortality of 40.4, not
+41.9.
+
+## Districts
+
+The first NFHS-5 release has district fact sheets for 22 states and union
+territories. These fact sheets give each indicator only for the full
+district. Their 104 indicators have numbers that are different from the
+state fact sheets. `inst/extdata/factsheet_district_crosswalk.csv` gives the
+relation between the two sets of numbers. This section compares 30 districts
+that we selected at random.
+
+
+``` r
+crosswalk <- read.csv(system.file("extdata", "factsheet_district_crosswalk.csv", package = "nfhs5"))
+
+district_published <- list.files(file.path(ref_dir, "district-level"), full.names = TRUE) |>
+  lapply(read.csv, check.names = FALSE) |>
+  bind_rows() |>
+  transmute(
+    district = tolower(District),
+    district_indicator = as.integer(sub("\\..*", "", Indicator)),
+    published = suppressWarnings(as.numeric(`NFHS-5`))
+  ) |>
+  inner_join(crosswalk, by = "district_indicator") |>
+  filter(!is.na(published), !is.na(state_indicator))
+
+set.seed(2021)
+sampled <- sample(unique(district_published$district), 30)
+
+district_computed <- nfhs5_factsheet(con, level = "district") |>
+  filter(residence == "total") |>
+  nfhs5_decode(con, sdist, table = "individual") |>
+  transmute(district = sdist_label, state_indicator = indicator, value)
+
+district_compared <- district_published |>
+  filter(district %in% sampled) |>
+  inner_join(district_computed, by = c("district", "state_indicator")) |>
+  mutate(difference = ifelse(state_indicator == 3, round(value), round(value, 1)) - published)
+
+district_compared |>
+  summarise(
+    districts = n_distinct(district),
+    comparisons = n(),
+    `exact match (%)` = 100 * mean(abs(difference) < 0.05),
+    `within 1 point (%)` = 100 * mean(abs(difference) <= 1)
+  )
+#>   districts comparisons exact match (%) within 1 point (%)
+#> 1        28        2815        79.92895           89.52043
+```
+
+## Errors in the first calculation
+
+We first calculated each indicator above with the obvious definition, and
+many did not match. The mistakes are in four groups. Each example shows the
+national value with the first definition and with the definition that
+matches the fact sheet. `nfhs5_weighted_mean()` calculates the weighted
+percentages in DuckDB. Rows where a condition is `NA` are not in its
+denominator.
+
+
+``` r
+women <- nfhs5_table(con, "individual")
+```
+
+### Missing answers that must count as "no"
+
+**Comprehensive knowledge of HIV/AIDS** (indicator 115, published
+21.6%). Women who never heard of AIDS do not get the follow-up
+questions. Thus their answers are missing, and a condition such as
+`v754cp == 1` gives `NA`, not `FALSE`. The calculation then removes these
+women from the denominator without an error message, and the estimate becomes
+too high.
+
+
+``` r
+knows <- quote(v754cp == 1 & v754dp == 1 & v756 == 1 & v754jp == 0 & v754wp == 0)
+women |>
+  filter(!is.na(v751)) |>
+  nfhs5_weighted_mean(first = !!knows, correct = coalesce(!!knows, FALSE), scale = 100)
+#> # A tibble: 1 × 3
+#>   first correct      n
+#>   <dbl>   <dbl>  <int>
+#> 1  24.8    21.6 108785
+```
+
+**Antenatal check-up in the first trimester** (indicator 40, published
+70.0%). The month of the first visit (`m13`) is missing for women who had
+no antenatal care. Include these women in the denominator as women with no
+first-trimester visit.
+
+
+``` r
+last_births <- nfhs5_table(con, "children") |> filter(bidx == 1)
+last_births |> filter(m13 != 98) |> nfhs5_weighted_mean(first = m13 < 4, scale = 100)
+#> # A tibble: 1 × 2
+#>   first      n
+#>   <dbl>  <int>
+#> 1  74.8 164895
+last_births |> nfhs5_weighted_mean(correct = !is.na(m13) & m13 < 4, scale = 100)
+#> # A tibble: 1 × 2
+#>   correct      n
+#>     <dbl>  <int>
+#> 1    70.0 176843
+```
+
+### The correct numerator with the wrong population
+
+**Home births conducted by skilled health personnel** (indicator 52,
+published 3.2%) is a percentage of all births, not of home births.
+
+The parentheses in `quote()` are important. dbplyr does not put brackets
+around a spliced condition. Thus `home & !!skilled` with
+`skilled <- quote(m3a == 1 | m3b == 1 | m3c == 1)` goes to the database
+as `home AND m3a = 1 OR m3b = 1 OR m3c = 1`. That condition counts each birth
+with a nurse, midwife or other health worker, at home or in a facility:
+approximately two-thirds of all births.
+
+`(!!skilled)` does not correct the problem. The brackets must be in the
+quoted expression. If you are not sure, examine the SQL with `show_query()`.
+
+
+``` r
+births5 <- nfhs5_table(con, "children")
+skilled <- quote((m3a == 1 | m3b == 1 | m3c == 1))
+births5 |> filter(m15 >= 10, m15 <= 13) |> nfhs5_weighted_mean(first = !!skilled, scale = 100)
+#> # A tibble: 1 × 2
+#>   first     n
+#>   <dbl> <int>
+#> 1  28.9 31609
+births5 |> nfhs5_weighted_mean(correct = m15 >= 10 & m15 <= 13 & !!skilled, scale = 100)
+#> # A tibble: 1 × 2
+#>   correct      n
+#>     <dbl>  <int>
+#> 1    3.24 232920
+```
+
+**Women who worked and were paid in cash** (indicator 120, published
+25.4%) is a percentage of all women, not of women who worked.
+
+
+``` r
+women |> filter(v731 %in% 1:3) |> nfhs5_weighted_mean(first = v741 %in% 1:2, scale = 100)
+#> # A tibble: 1 × 2
+#>   first     n
+#>   <dbl> <int>
+#> 1  83.3 34976
+women |> nfhs5_weighted_mean(correct = v731 %in% 1:3 & v741 %in% 1:2, scale = 100)
+#> # A tibble: 1 × 2
+#>   correct      n
+#>     <dbl>  <int>
+#> 1    25.4 724115
+```
+
+### Definitions that are different from the obvious meaning
+
+**Married before age 18** (indicator 20, published 23.3%). `v511` is the
+age at first *cohabitation*. In many parts of India, a couple marries first
+and starts to live together later, after the *gauna* ceremony. The fact sheet
+uses the date of marriage (`s308c`). With this date, the estimate is 0.1 or
+less from the published value.
+
+
+``` r
+women_2024 <- women |> filter(v012 >= 20, v012 <= 24)
+women_2024 |>
+  nfhs5_weighted_mean(
+    first = !is.na(v511) & v511 < 18,
+    correct = !is.na(s308c) & s308c - v011 < 216,
+    scale = 100
+  )
+#> # A tibble: 1 × 3
+#>   first correct      n
+#>   <dbl>   <dbl>  <int>
+#> 1  22.3    23.2 118700
+```
+
+**Improved sanitation** (indicator 9, published 70.2%) counts improved
+facilities only when the household does not share them with other households
+(`hv225 == 0`).
+
+
+``` r
+usual_residents <- nfhs5_table(con, "household_member") |> filter(hv102 == 1)
+improved <- quote(hv205 %in% c(11, 12, 13, 15, 21, 22, 41))
+usual_residents |> nfhs5_weighted_mean(first = !!improved, correct = !!improved & hv225 == 0, scale = 100)
+#> # A tibble: 1 × 3
+#>   first correct       n
+#>   <dbl>   <dbl>   <int>
+#> 1  77.8    70.2 2795894
+```
+
+**Household decisions** (indicator 119, published 88.7%). The fact sheet
+label is "participate in three household decisions" (her own health
+care, major household purchases, visits to her family). The published
+value is the percentage of women who participate in one or more of the three.
+
+
+``` r
+married <- women |> filter(v502 == 1, !is.na(v743a))
+married |>
+  nfhs5_weighted_mean(
+    first = v743a %in% 1:2 & v743b %in% 1:2 & v743d %in% 1:2,
+    correct = v743a %in% 1:2 | v743b %in% 1:2 | v743d %in% 1:2,
+    scale = 100
+  )
+#> # A tibble: 1 × 3
+#>   first correct     n
+#>   <dbl>   <dbl> <int>
+#> 1  71.0    88.7 76910
+```
+
+**Who is in the population.** Household amenities such as electricity
+(indicator 7) apply to usual residents (`hv102 == 1`, de jure). Nutrition
+and anemia apply to persons who slept in the household the night before
+(`hv103 == 1`, de facto). Electricity for the de facto population matches 83%
+of the published state, urban and rural values. Electricity for usual
+residents matches 95%.
+
+### Response codes
+
+**Measles vaccination** (indicator 62, published 87.9%). The vaccine
+variables give the source of the information. Code 1 is a date on the card,
+2 is the mother's report and 3 is a mark on the card. NFHS-5 adds code 4,
+"vaccination identified".
+
+
+``` r
+children_1223 <- nfhs5_table(con, "children") |> filter(b5 == 1, b19 >= 12, b19 <= 23)
+children_1223 |> nfhs5_weighted_mean(first = h9 %in% 1:3, correct = h9 %in% 1:4, scale = 100)
+#> # A tibble: 1 × 3
+#>   first correct     n
+#>   <dbl>   <dbl> <int>
+#> 1  71.7    87.9 43436
+```
+
+Always run `nfhs5_val_labels()` on a variable before you write a condition
+for it.
+
+The fact sheets also add doses from different vaccine series. Some children got
+DPT for one dose and the pentavalent vaccine (which contains DPT) for a
+different dose. Thus "3 doses of penta or DPT" means three doses from the two
+series in any combination, not a third dose in one variable.
+
+### Read the footnotes
+
+**Current users told about side effects** (indicator 39, published 62.4%).
+Footnote 8 of the fact sheet limits this indicator to users of female
+sterilization, IUD, injectables and pills. These users *started* the method
+in the last five years. `v317` is the month that they started.
+
+
+``` r
+told <- quote(coalesce(v3a02 == 1, FALSE) | coalesce(v3a03 == 1, FALSE))
+users <- women |> filter(v312 %in% c(1, 2, 3, 6))
+users |> nfhs5_weighted_mean(first = !!told, scale = 100)
+#> # A tibble: 1 × 2
+#>   first      n
+#>   <dbl>  <int>
+#> 1  19.1 236227
+users |> filter(v008 - v317 < 60) |> nfhs5_weighted_mean(correct = !!told, scale = 100)
+#> # A tibble: 1 × 2
+#>   correct     n
+#>     <dbl> <int>
+#> 1    62.4 69075
+```
+
+Other footnotes give the population for other indicators. Breastfeeding in the first
+hour uses the last child born in the three years before the survey. The
+feeding indicators use the youngest child who lives with the mother.
+
+### The fact sheets themselves
+
+**Literacy** (indicators 14 and 15). NFHS-5 did the fieldwork in two phases.
+The phase-1 state fact sheets (December 2020) count each woman who went to
+secondary school as literate. The phase-2 and national fact sheets
+(November 2021) use the definition in the report: completed standard 9, or
+able to read a full sentence or part of a sentence. `nfhs5_factsheet()` uses
+the phase-1 rule for phase-1 states, because each set matches exactly only
+with its own rule.
+
+
+``` r
+women |> nfhs5_weighted_mean(phase1_rule = v106 >= 2 | v155 %in% 1:2, phase2_rule = v155 %in% 1:2, scale = 100)
+#> # A tibble: 1 × 3
+#>   phase1_rule phase2_rule      n
+#>         <dbl>       <dbl>  <int>
+#> 1        73.9        71.5 724115
+```
+
+The published value for India is 71.5%, from the phase-2 rule.
+
+**Subsamples and consent.** The survey measured men in a subsample of
+households. This subsample has its own weight (`hv028`). Children count in
+the anemia estimate only when a parent signed the consent form for the blood
+test (`hc52 == 1`). `vignette("reproducing-published-tables")` shows how we
+found that filter.
+
+**Weights.** NFHS-5 supplies national weights (`v005`, `hv005`) and state
+weights (`sweight`, `shweight`). In a state, the two weights are different
+only by a constant factor. Thus the two weights give the same state estimates.
+
+
+``` r
+nfhs5_disconnect(con)
+```

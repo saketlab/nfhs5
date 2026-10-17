@@ -7,7 +7,8 @@
 nfhs5_cmc_month(cmc)
 }
 \arguments{
-\item{cmc}{Integer or numeric vector of CMC values.}
+\item{cmc}{Integer or numeric vector of CMC values. Values that are zero,
+negative, or fractional become \code{NA} and give a warning.}
 }
 \value{
 Integer vector of months (1 = January, 12 = December).

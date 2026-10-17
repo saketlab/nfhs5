@@ -1,0 +1,191 @@
+---
+title: "Marriage and Adolescent Fertility"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Marriage and Adolescent Fertility}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  fig.path = "images/marriage-adolescent-fertility-",
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 9,
+  fig.height = 5.5,
+  dpi = 150,
+  out.width = "100%"
+)
+```
+
+This vignette estimates two indicators:
+
+- Child marriage (marriage or union before age 18) is SDG indicator 5.3.1. It
+  comes from `v511` (age at first cohabitation, in years) in the `marriage`
+  domain.
+- Teen motherhood is the percentage of women age 15-19 who gave birth one or
+  more times. It comes from `v201` in the `individual` table.
+
+Teen motherhood is a lifetime prevalence. It is not the official SDG 3.7.2
+indicator, the adolescent birth rate (births per 1,000 women age 15-19 in a
+recent period). This vignette does not calculate that rate, because it needs
+person-years of exposure.
+
+For the month of marriage and the start of cohabitation (*gauna*), refer to
+`vignette("marriage-season")`.
+
+```{r packages}
+library(nfhs5)
+options(survey.lonely.psu = "adjust") # NFHS-5 has single-PSU strata
+library(dplyr)
+library(ggplot2)
+library(survey)
+
+con <- nfhs5_connect("~/data/nfhs5")
+```
+
+## Variables
+
+```{r find-vars}
+nfhs5_find(con, "age at first cohabitation")
+nfhs5_var_label(con, "v501", table = "individual") # current marital status
+nfhs5_val_labels(con, "v501", table = "individual")
+nfhs5_var_label(con, "v511", table = "individual")
+```
+
+`v511` is age at first cohabitation in completed years.
+
+## Age at first marriage
+
+```{r age-marriage}
+mar <- nfhs5_domain(con, "marriage", decode = FALSE) |>
+  filter(v501 %in% 1:5, !is.na(v511), v511 < 50) |>
+  collect()
+
+design <- nfhs5_svydesign(mar)
+svymean(~v511, design, na.rm = TRUE)
+```
+
+```{r find-region}
+nfhs5_find(con, "region")
+```
+
+`v024` is the state. These are the eight states with the lowest mean age at
+first cohabitation for ever-married women:
+
+```{r mean-by-state}
+state_age <- nfhs5_svyby(design, ~v511, ~v024, scale = 1) |>
+  nfhs5_decode(con, v024, table = "individual") |>
+  arrange(v511)
+
+head(state_age, 8)
+```
+
+## Child marriage (SDG 5.3.1)
+
+SDG 5.3.1 is the percentage of women age 20-24 who married or started a union
+before age 18. The denominator is all women age 20-24, married or not.
+The mean age above answers a different question and uses only ever-married
+women. If you use only these women here, the rate will be too high. The age
+filter uses the current age of the respondent:
+
+```{r find-age}
+nfhs5_find(con, "respondent's current age", table = "individual")
+```
+
+`v012` is the current age of the respondent in years.
+
+```{r child-marriage-sdg}
+mar_sdg <- nfhs5_domain(con, "marriage", decode = FALSE) |>
+  filter(v012 %in% 20:24) |>
+  collect() |>
+  mutate(child_marriage = as.integer(!is.na(v511) & v511 > 0 & v511 < 18))
+
+design_sdg <- nfhs5_svydesign(mar_sdg)
+svymean(~child_marriage, design_sdg, na.rm = TRUE)
+```
+
+```{r child-marriage-state, fig.height = 7, fig.cap = "Child marriage prevalence (married before age 18) by state."}
+cm_state <- nfhs5_svyby(design_sdg, ~child_marriage, ~v024) |>
+  nfhs5_decode(con, v024, table = "individual")
+
+nfhs5_plot_ranked_bar(cm_state, child_marriage, fill = nfhs5_colours[["Mothers"]]) +
+  scale_y_percent(expand = expansion(mult = c(0, 0.1))) +
+  labs(
+    y = "% married before age 18",
+    title = "Child marriage prevalence by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). SDG 5.3.1."
+  )
+```
+
+## State map
+
+```{r child-marriage-map, message = FALSE, fig.cap = "Child marriage prevalence by state."}
+nfhs5_plot_map(cm_state, child_marriage, name = "% married\nbefore 18") +
+  labs(
+    title   = "Child marriage by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). SDG 5.3.1."
+  )
+```
+
+## Teen motherhood
+
+```{r adolescent}
+adol <- nfhs5_table(con, "individual") |>
+  filter(v012 %in% 15:19) |>
+  select(v012, v201, v024, v025, v005, v021, v022) |>
+  collect() |>
+  mutate(any_birth = as.integer(v201 >= 1L))
+
+design_adol <- nfhs5_svydesign(adol)
+svymean(~any_birth, design_adol, na.rm = TRUE)
+```
+
+```{r adolescent-state, fig.height = 7, fig.cap = "Percentage of women age 15-19 with one or more births, by state."}
+adol_state <- nfhs5_svyby(design_adol, ~any_birth, ~v024) |>
+  nfhs5_decode(con, v024, table = "individual")
+
+nfhs5_plot_ranked_bar(adol_state, any_birth, fill = nfhs5_colours[["Rural"]]) +
+  scale_y_percent(expand = expansion(mult = c(0, 0.1))) +
+  labs(
+    y = "% with one or more births",
+    title = "Women age 15-19 with one or more births, by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). Women age 15-19. The value is the lifetime prevalence, not the SDG 3.7.2 adolescent birth rate."
+  )
+```
+
+## Urban-rural gap
+
+```{r find-residence}
+nfhs5_find(con, "type of place")
+```
+
+`v025` is urban or rural residence (1 = urban, 2 = rural). In the plot,
+each state has an urban point and a rural point. The length of the line
+between them is the urban-rural gap.
+
+```{r urban-rural, fig.cap = "Child marriage: urban-rural gap by state."}
+ur_cm <- nfhs5_svyby(design_sdg, ~child_marriage, ~ v024 + v025) |>
+  nfhs5_decode(con, v025, table = "individual") |>
+  nfhs5_decode(con, v024, table = "individual") |>
+  mutate(v025_label = nfhs5_title_case(v025_label))
+
+ggplot(ur_cm, aes(x = reorder(v024_label, child_marriage), y = child_marriage, colour = v025_label)) +
+  geom_point(size = 2.5) +
+  geom_line(aes(group = v024_label), colour = "grey70", linewidth = 0.5) +
+  coord_flip() +
+  scale_colour_manual(values = nfhs5_colours[c("Urban", "Rural")]) +
+  scale_y_percent() +
+  labs(
+    x = NULL, y = "% married before age 18",
+    colour = NULL,
+    title = "Child marriage: urban-rural gap by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21)."
+  ) +
+  theme_nfhs5(base_size = 10)
+```
+
+```{r disconnect}
+nfhs5_disconnect(con)
+```

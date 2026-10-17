@@ -1,0 +1,201 @@
+---
+title: "Ask an AI Assistant About NFHS-5"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Ask an AI Assistant About NFHS-5}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = FALSE)
+```
+
+AI chat assistants, for example Claude, can call external tools through the
+[Model Context Protocol](https://modelcontextprotocol.io) (MCP). With the
+public nfhs5 server at `https://nfhs5.saketlab.org/mcp`, an assistant can
+answer questions from the NFHS-5 microdata. Examples are "what is the
+correlation between wealth and anemia in Bihar?" or "what is the prevalence
+of stunting by district in Uttar Pradesh?". Local data and an R session are
+not necessary.
+
+The server returns only aggregate statistics, not individual records. It
+suppresses estimates from less than 25 respondents, and you cannot get
+survey identifiers. `?nfhs5_mcp_summary_stats` gives the rules. An account or
+API key is not necessary. To run a server on your own copy of the
+data, refer to `?nfhs5_mcp_server`.
+
+## Add the server to a client
+
+### Claude Code
+
+```bash
+claude mcp add --transport http nfhs5-stats https://nfhs5.saketlab.org/mcp
+```
+
+Or add it to `~/.claude.json` directly:
+
+```json
+{
+  "mcpServers": {
+    "nfhs5-stats": {
+      "type": "http",
+      "url": "https://nfhs5.saketlab.org/mcp"
+    }
+  }
+}
+```
+
+### Claude Desktop
+
+Use Settings > Connectors > Add custom connector, or edit
+`claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "nfhs5-stats": {
+      "url": "https://nfhs5.saketlab.org/mcp"
+    }
+  }
+}
+```
+
+### Codex
+
+```bash
+codex mcp add nfhs5-stats --url https://nfhs5.saketlab.org/mcp
+```
+
+Or in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.nfhs5-stats]
+url = "https://nfhs5.saketlab.org/mcp"
+```
+
+### Hermes
+
+```bash
+hermes mcp add nfhs5-stats --url "https://nfhs5.saketlab.org/mcp"
+```
+
+Or in `~/.hermes/config.yaml`:
+
+```yaml
+mcp_servers:
+  nfhs5-stats:
+    url: "https://nfhs5.saketlab.org/mcp"
+```
+
+### Goose
+
+Use `goose configure` > Add Extension > Remote Extension (Streamable HTTP),
+or edit `~/.config/goose/config.yaml`:
+
+```yaml
+extensions:
+  nfhs5-stats:
+    enabled: true
+    type: streamable_http
+    name: nfhs5-stats
+    uri: https://nfhs5.saketlab.org/mcp
+    timeout: 300
+```
+
+### OpenClaw
+
+```bash
+openclaw mcp add nfhs5-stats --url https://nfhs5.saketlab.org/mcp --transport streamable-http
+```
+
+Or in `~/.openclaw/openclaw.json`:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "nfhs5-stats": {
+        "url": "https://nfhs5.saketlab.org/mcp",
+        "transport": "streamable-http"
+      }
+    }
+  }
+}
+```
+
+For other MCP clients, give the URL and the `http` or `streamable-http`
+transport.
+
+## Server tools
+
+The server has six tools. The assistant selects the tools for you.
+
+### `list_domains`
+
+No arguments. Lists the research domains (`nutrition`, `anemia`,
+`reproductive_health`, `education`, `wealth`, `marriage`, `births`) and the
+variables in each domain.
+
+### `list_variables`
+
+- `domain` (required)
+
+Lists the variables of a domain and their labels. It also shows which
+variables you can use as a `group_var`: coded variables, for example state,
+district, residence and wealth quintile.
+
+### `list_states`
+
+No arguments. Lists `state_code` (the `v024` value that other tools use) and the
+state name.
+
+### `summary_stats`
+
+- `domain`, `outcome_var` (required)
+- `group_var`, `state_code` (optional)
+
+Weighted mean of a numeric variable, for India or by a group: state, district
+(`group_var = "sdist"`), or a different coded variable in the domain. Returns
+`n`, `mean_unweighted`, `mean_weighted`.
+
+### `proportion`
+
+- `domain`, `var`, `op`, `value` (required)
+- `group_var`, `state_code` (optional)
+
+Weighted share of respondents for which a condition is true (`op` is one
+of `eq`, `lt`, `lte`, `gt`, `gte`, `in`). `op = "eq"` operates only on
+coded/categorical variables. Returns `n`, `pct_unweighted`, `pct_weighted`.
+
+### `correlation`
+
+- `domain`, `var_x`, `var_y` (required)
+- `state_code` (optional)
+
+Pearson correlation between two numeric variables, for India or in one
+state. Returns `n`, `r`.
+
+If the server suppresses a result, its `note` column gives the reason.
+
+## Maps
+
+This server returns only numbers. For maps, add the bharatviz server
+(`https://bharatviz.saketlab.org/api/mcp`) the same way. It gives state and
+district boundaries. When you connect the two servers, you can ask:
+
+> "Using nfhs5-stats, get anemia prevalence by district in Rajasthan, then
+> use bharatviz to plot it on a map."
+
+## Example questions
+
+Ask in plain English. The assistant finds the variable names:
+
+> "Using nfhs5-stats, what is the anemia prevalence in each state, ranked
+> highest to lowest?"
+
+> "Is there a correlation between wealth and child stunting nationally?"
+
+> "What is the mean years of schooling by district in Kerala?"
+
+> "What is the average age at first marriage in Bihar and in Punjab?"

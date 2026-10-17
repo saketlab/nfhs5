@@ -1,23 +1,23 @@
 # registration_by_state.R
 #
-# Computes weighted birth and death registration % by state from NFHS-5
-# unit-level data.
+# Calculates the weighted birth and death registration % by state from
+# NFHS-5 unit-level data.
 #
 # Birth registration: household_member.hv140
-#   Denominator : hv140 is not NA  (children under 5 only - confirmed by data)
+#   Denominator : hv140 is not NA  (only children under 5, as the data shows)
 #   Registered  : hv140 %in% c(1, 2)  (1=has cert, 2=registered without cert)
 #
 # Death registration: household.sh91_1 .. sh91_5
-#   Each slot represents one death in the household.
-#   NA = no death in that slot (excluded from denominator).
+#   Each slot is one death in the household.
+#   NA = no death in that slot (not in the denominator).
 #   0 = not registered, 1 = registered.
-#   Weight is the household weight applied per-slot.
+#   The weight is the household weight, applied to each slot.
 #
 # Weight: hv005 / 1e6 (household sample weight, 6 decimal places)
-# State:  hv024 (numeric code decoded via labels.duckdb)
+# State:  hv024 (numeric code, decoded with labels.duckdb)
 
 library(devtools)
-load_all(".")   # or: library(nfhs5)
+load_all(".") # or: library(nfhs5)
 
 DATA_DIR <- "/home/saket/data/nfhs5"
 
@@ -36,7 +36,7 @@ birth_reg <- hm |>
   ) |>
   dplyr::group_by(hv024) |>
   dplyr::summarise(
-    total_births      = sum(w,          na.rm = TRUE),
+    total_births = sum(w, na.rm = TRUE),
     registered_births = sum(w * is_reg, na.rm = TRUE),
     .groups = "drop"
   ) |>
@@ -62,8 +62,8 @@ death_agg <- tidyr::pivot_longer(
   dplyr::filter(!is.na(registered)) |>
   dplyr::group_by(hv024) |>
   dplyr::summarise(
-    total_deaths      = sum(w,               na.rm = TRUE),
-    registered_deaths = sum(w * registered,  na.rm = TRUE),
+    total_deaths = sum(w, na.rm = TRUE),
+    registered_deaths = sum(w * registered, na.rm = TRUE),
     .groups = "drop"
   ) |>
   dplyr::mutate(death_reg_pct = registered_deaths / total_deaths * 100)

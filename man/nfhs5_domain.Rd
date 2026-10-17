@@ -11,41 +11,40 @@ nfhs5_domain(con, domain, decode = FALSE)
 
 \item{domain}{One of \code{\link[=nfhs5_domains]{nfhs5_domains()}}.}
 
-\item{decode}{If \code{TRUE}, collects and decodes factor variables. By default,
-returns a lazy \code{tbl_dbi} with raw numeric codes.}
+\item{decode}{If \code{TRUE}, the function collects the data and decodes factor
+variables. The default gives a lazy \code{tbl_dbi} with raw numeric codes.}
 }
 \value{
 \code{decode = FALSE}: lazy \code{tbl_dbi}. \code{decode = TRUE}: in-memory tibble
-with \verb{_label} columns. For grouped summaries, use \code{decode = FALSE} and
-call \code{\link[=nfhs5_decode]{nfhs5_decode()}} after \code{collect()}.
+with \verb{_label} columns. For group summaries, use \code{decode = FALSE} and
+use \code{\link[=nfhs5_decode]{nfhs5_decode()}} after \code{collect()}.
 }
 \description{
-Returns a lazy tbl with the key variables for a topic area. \code{decode = TRUE}
-collects and adds \verb{_label} columns for factor variables.
-\code{decode = FALSE} returns a lazy \code{tbl_dbi} for grouped summaries where you
-want DuckDB to do the aggregation before collecting.
+Gives a lazy tbl with the primary variables for a topic. \code{decode = TRUE}
+collects the data and adds \verb{_label} columns for factor variables.
+\code{decode = FALSE} gives a lazy \code{tbl_dbi}. Use it for group summaries that
+DuckDB must calculate before you collect the data.
 }
 \details{
-Every domain includes the three survey design variables (\code{v005}, \code{v021},
-\code{v022}) so you can pass the result directly to \code{\link[=nfhs5_svydesign]{nfhs5_svydesign()}}.
+Each domain includes the three survey design variables (\code{v005}, \code{v021},
+\code{v022}). Thus, you can give the result directly to \code{\link[=nfhs5_svydesign]{nfhs5_svydesign()}}.
 }
 \examples{
-\dontrun{
+\dontshow{if (!is.null(getOption("nfhs5.data_dir"))) withAutoprint(\{ # examplesIf}
+con <- nfhs5_connect()
 # Weighted anemia prevalence
 anemia <- nfhs5_domain(con, "anemia", decode = FALSE) |>
   dplyr::filter(v457 \%in\% 1:4) |>
   dplyr::collect() |>
-  dplyr::mutate(anemic = as.integer(v457 < 4L))
+  dplyr::mutate(anemic = nfhs5_anemic(v457))
 
-design <- nfhs5_svydesign(anemia)
-survey::svymean(~anemic, design)
-
-# Stunting rate by mother's anemia status
+# Stunting rate by anemia status of the mother
 nfhs5_domain(con, "nutrition", decode = FALSE) |>
-  dplyr::filter(!is.na(hw5), !is.na(v457)) |>
+  dplyr::filter(!is.na(hw70), !is.na(v457)) |>
   dplyr::group_by(v457) |>
-  dplyr::summarise(pct_stunted = mean(as.integer(hw5 < -200L), na.rm = TRUE)) |>
+  dplyr::summarise(pct_stunted = mean(as.integer(hw70 < -200L), na.rm = TRUE)) |>
   dplyr::collect() |>
   nfhs5_decode(con, v457, table = "individual")
-}
+nfhs5_disconnect(con)
+\dontshow{\}) # examplesIf}
 }

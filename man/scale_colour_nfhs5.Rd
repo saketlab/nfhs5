@@ -2,26 +2,26 @@
 % Please edit documentation in R/theme.R
 \name{scale_colour_nfhs5}
 \alias{scale_colour_nfhs5}
-\title{Discrete colour scale using the NFHS-5 qualitative palette}
+\title{Discrete color scale with the NFHS-5 qualitative palette}
 \usage{
 scale_colour_nfhs5(palette = "qualitative", ...)
 }
 \arguments{
-\item{palette}{Name from \link{nfhs5_palettes} or a character vector of colours.
+\item{palette}{Name from \link{nfhs5_palettes} or a character vector of colors.
 Default \code{"qualitative"}.}
 
-\item{...}{Passed to \code{\link[ggplot2:scale_fill_manual]{ggplot2::scale_fill_manual()}}.}
+\item{...}{Goes to \code{\link[ggplot2:scale_fill_manual]{ggplot2::scale_fill_manual()}}.}
 }
 \value{
 A ggplot2 scale.
 }
 \description{
-Discrete colour scale using the NFHS-5 qualitative palette
+Discrete color scale with the NFHS-5 qualitative palette
 }
 \examples{
-\dontrun{
+library(ggplot2)
+df <- data.frame(x = 1:6, y = c(2, 4, 3, 5, 4, 6), group = rep(c("a", "b"), 3))
 ggplot(df, aes(x, y, colour = group)) +
   geom_point() +
   scale_colour_nfhs5()
-}
 }

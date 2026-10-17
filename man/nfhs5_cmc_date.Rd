@@ -10,7 +10,7 @@ nfhs5_cmc_date(cmc)
 \item{cmc}{Integer or numeric vector of CMC values.}
 }
 \value{
-\code{Date} vector, set to the first of each month.
+\code{Date} vector, set to the first day of each month.
 }
 \description{
 Convert a DHS century-month code to a Date

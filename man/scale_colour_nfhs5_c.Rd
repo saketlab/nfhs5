@@ -2,28 +2,28 @@
 % Please edit documentation in R/theme.R
 \name{scale_colour_nfhs5_c}
 \alias{scale_colour_nfhs5_c}
-\title{Continuous colour scale using an NFHS-5 sequential or diverging palette}
+\title{Continuous color scale with an NFHS-5 sequential or diverging palette}
 \usage{
 scale_colour_nfhs5_c(palette = "sequential_blue", ...)
 }
 \arguments{
-\item{palette}{Name from \link{nfhs5_palettes} or a character vector of colours.
+\item{palette}{Name from \link{nfhs5_palettes} or a character vector of colors.
 Default \code{"sequential_blue"}. Diverging options: \code{"diverging"},
 \code{"diverging_spectral"}, \code{"diverging_rdylbu"}, \code{"diverging_piyg"},
 \code{"diverging_prgn"}, \code{"diverging_brbg"}.}
 
-\item{...}{Passed to \code{\link[ggplot2:scale_fill_gradientn]{ggplot2::scale_fill_gradientn()}}.}
+\item{...}{Goes to \code{\link[ggplot2:scale_fill_gradientn]{ggplot2::scale_fill_gradientn()}}.}
 }
 \value{
 A ggplot2 scale.
 }
 \description{
-Continuous colour scale using an NFHS-5 sequential or diverging palette
+Continuous color scale with an NFHS-5 sequential or diverging palette
 }
 \examples{
-\dontrun{
+library(ggplot2)
+df <- data.frame(x = 1:10, y = (1:10)^2, value = -4:5)
 ggplot(df, aes(x, y, colour = value)) +
   geom_point() +
   scale_colour_nfhs5_c("diverging_spectral")
-}
 }

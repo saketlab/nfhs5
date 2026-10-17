@@ -1,0 +1,249 @@
+---
+title: "Child Survival"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Child Survival}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+
+
+The birth history of each woman in NFHS-5 records if each child is alive
+(`b5`). For children who died, it records the age at death in months (`b7`).
+This vignette calculates under-five and infant mortality from births in the
+five years before the interview, the DHS reference period.
+
+
+``` r
+library(nfhs5)
+options(survey.lonely.psu = "adjust") # Some NFHS-5 strata have only one PSU
+library(dplyr)
+library(ggplot2)
+library(survey)
+
+con <- nfhs5_connect("~/data/nfhs5")
+#> ✔ Connected. 8 table(s): births, children, couples, fieldworker, household_member, household, individual, men
+```
+
+## Variables
+
+
+``` r
+nfhs5_find(con, "child is alive")
+#> # A tibble: 42 × 4
+#>    variable table    variable_label join_hint    
+#>    <chr>    <chr>    <chr>          <chr>        
+#>  1 b5       births   child is alive mother_birth 
+#>  2 b5       children child is alive mother_child 
+#>  3 b5_01    couples  child is alive mother_couple
+#>  4 b5_02    couples  child is alive mother_couple
+#>  5 b5_03    couples  child is alive mother_couple
+#>  6 b5_04    couples  child is alive mother_couple
+#>  7 b5_05    couples  child is alive mother_couple
+#>  8 b5_06    couples  child is alive mother_couple
+#>  9 b5_07    couples  child is alive mother_couple
+#> 10 b5_08    couples  child is alive mother_couple
+#> # ℹ 32 more rows
+nfhs5_find(con, "age at death")
+#> # A tibble: 126 × 4
+#>    variable table    variable_label                 join_hint    
+#>    <chr>    <chr>    <chr>                          <chr>        
+#>  1 b13      births   flag for age at death          mother_birth 
+#>  2 b6       births   age at death                   mother_birth 
+#>  3 b7       births   age at death (months, imputed) mother_birth 
+#>  4 b13      children flag for age at death          mother_child 
+#>  5 b6       children age at death                   mother_child 
+#>  6 b7       children age at death (months, imputed) mother_child 
+#>  7 b13_01   couples  flag for age at death          mother_couple
+#>  8 b13_02   couples  flag for age at death          mother_couple
+#>  9 b13_03   couples  flag for age at death          mother_couple
+#> 10 b13_04   couples  flag for age at death          mother_couple
+#> # ℹ 116 more rows
+nfhs5_val_labels(con, "b5", table = "births")
+#> # A tibble: 2 × 2
+#>   value label
+#>   <dbl> <chr>
+#> 1     0 no   
+#> 2     1 yes
+nfhs5_var_label(con, "b3", table = "births") # date of birth (CMC)
+#> # A tibble: 1 × 3
+#>   table_name variable variable_label     
+#>   <chr>      <chr>    <chr>              
+#> 1 births     b3       date of birth (cmc)
+nfhs5_var_label(con, "b7", table = "births") # age at death in months
+#> # A tibble: 1 × 3
+#>   table_name variable variable_label                
+#>   <chr>      <chr>    <chr>                         
+#> 1 births     b7       age at death (months, imputed)
+nfhs5_var_label(con, "v008", table = "individual") # date of interview (CMC)
+#> # A tibble: 1 × 3
+#>   table_name variable variable_label         
+#>   <chr>      <chr>    <chr>                  
+#> 1 individual v008     date of interview (cmc)
+```
+
+`b7` is a number of months and has no value labels. `b3` (date of birth
+of the child) and `v008` (interview date) are century-month codes: the number
+of months since January 1900. The difference `v008 - b3` is the age of the
+child in months at interview. The filter `v008 - b3 <= 60` keeps only the
+five-year period.
+
+## Build the five-year birth cohort
+
+`v008` is in the `individual` table. `b3`, `b5` and `b7` are in `births`.
+`nfhs5_cross()` gets all four through the `mother_birth` view, which
+connects each birth to its mother.
+
+Some children are alive at interview but less than 60 months old. These
+children did not complete the under-five risk period. If you count them as
+survivors, the mortality will be too low. `nfhs5_died_before()` returns 1 for
+a death before the cutoff age, and 0 for a child who lived past it. It
+returns `NA` if the child is too young for a result. The estimates do not
+include the `NA` cases.
+
+This method is easier than the synthetic-cohort life table in the official
+DHS reports (refer to the *Guide to DHS Statistics*). Thus, the results
+are a little different from the published rates.
+
+
+``` r
+surv_raw <- nfhs5_cross(con, c("b3", "b5", "b7", "v008", "v005", "v021", "v022", "v190"), table = "mother_birth") |>
+  filter(!is.na(b3), !is.na(b5), v008 - b3 >= 0, v008 - b3 <= 60) |>
+  collect() |>
+  mutate(
+    age_at_interview = v008 - b3,
+    # A child who is alive and less than the cutoff age gets NA, not 0
+    died_u5 = nfhs5_died_before(b5, b7, age_at_interview, months = 60),
+    died_inf = nfhs5_died_before(b5, b7, age_at_interview, months = 12)
+  )
+
+nrow(surv_raw)
+#> [1] 235155
+```
+
+## National rates
+
+
+``` r
+design <- nfhs5_svydesign(surv_raw)
+est <- svymean(~ died_u5 + died_inf, design, na.rm = TRUE)
+# for each 1,000 live births
+round(coef(est) * 1000, 1)
+#>  died_u5 died_inf 
+#>    682.1    623.4
+```
+
+## By state
+
+
+``` r
+nfhs5_find(con, "region")
+#> ℹ 6 variables not shown: DHS recode slots not fielded in India. Add `include_empty = TRUE` to `nfhs5_find()` to show them.
+#> # A tibble: 10 × 4
+#>    variable table      variable_label              join_hint                    
+#>    <chr>    <chr>      <chr>                       <chr>                        
+#>  1 awfactr  births     all woman factor - regional mother_birth                 
+#>  2 v139     births     de jure region of residence mother_birth                 
+#>  3 awfactr  children   all woman factor - regional mother_child                 
+#>  4 v139     children   de jure region of residence mother_child                 
+#>  5 awfactr  couples    all woman factor - regional mother_couple                
+#>  6 mv101    couples    region                      mother_couple                
+#>  7 v139     couples    de jure region of residence mother_couple                
+#>  8 awfactr  individual all woman factor - regional mother_child, mother_birth, …
+#>  9 v139     individual de jure region of residence mother_child, mother_birth, …
+#> 10 mv101    men        region                      men
+```
+
+`v024` is the state.
+
+
+``` r
+# for each 1,000 live births
+state_surv <- nfhs5_svyby(design, ~died_u5, ~v024, scale = 1000) |>
+  nfhs5_decode(con, v024, table = "individual")
+```
+
+
+``` r
+nfhs5_plot_ranked_bar(state_surv, died_u5, fill = nfhs5_colours[["Mothers"]]) +
+  labs(
+    y = "U5MR (for each 1,000 live births)",
+    title = "Under-5 mortality rate by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). The data are births in the 5-year reference period."
+  )
+```
+
+<div class="figure">
+<img src="images/child-survival-state-bar-1.png" alt="The bars show the under-5 mortality rate (for each 1,000 live births) for each state in NFHS-5." width="100%" />
+<p class="caption">The bars show the under-5 mortality rate (for each 1,000 live births) for each state in NFHS-5.</p>
+</div>
+
+## State map
+
+
+``` r
+nfhs5_plot_map(state_surv, died_u5, name = "U5MR") +
+  labs(
+    title   = "Under-5 mortality rate by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). The unit is deaths for each 1,000 live births."
+  )
+```
+
+<div class="figure">
+<img src="images/child-survival-state-map-1.png" alt="The map shows the under-5 mortality rate for each state." width="100%" />
+<p class="caption">The map shows the under-5 mortality rate for each state.</p>
+</div>
+
+## By wealth quintile
+
+
+``` r
+nfhs5_find(con, "wealth index")
+#> # A tibble: 84 × 4
+#>    variable table  variable_label                                      join_hint
+#>    <chr>    <chr>  <chr>                                               <chr>    
+#>  1 awfactw  births all woman factor - wealth index                     mother_b…
+#>  2 s190rs   births wealth index within state - rural                   mother_b…
+#>  3 s190s    births wealth index within state                           mother_b…
+#>  4 s190us   births wealth index within state - urban                   mother_b…
+#>  5 s191rs   births wealth index factor score (5 decimals) withing sta… mother_b…
+#>  6 s191s    births wealth index factor score (5 decimals) within state mother_b…
+#>  7 s191us   births wealth index factor score (5 decimals) within stat… mother_b…
+#>  8 v190     births wealth index combined                               mother_b…
+#>  9 v190a    births wealth index for urban/rural                        mother_b…
+#> 10 v191     births wealth index factor score combined (5 decimals)     mother_b…
+#> # ℹ 74 more rows
+```
+
+`v190` is the wealth quintile (1 = poorest, 5 = richest).
+
+
+``` r
+wealth_surv <- nfhs5_svyby(design, ~died_u5, ~v190, scale = 1000) |>
+  nfhs5_decode(con, v190, table = "individual")
+
+ggplot(wealth_surv, aes(x = v190_label, y = died_u5)) +
+  geom_col(fill = nfhs5_colours[["Urban"]], width = 0.65) +
+  geom_errorbar(
+    aes(ymin = died_u5_low, ymax = died_u5_high),
+    width = 0.3, linewidth = 0.6
+  ) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.1))) +
+  labs(
+    x = NULL, y = "U5MR (for each 1,000 live births)",
+    title = "Under-5 mortality rate by wealth quintile, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). Error bars: 95% CI."
+  ) +
+  theme_nfhs5()
+```
+
+<div class="figure">
+<img src="images/child-survival-by-wealth-1.png" alt="The bars show the under-5 mortality rate (for each 1,000 live births) for each wealth quintile. The error bars show the 95% confidence interval." width="100%" />
+<p class="caption">The bars show the under-5 mortality rate (for each 1,000 live births) for each wealth quintile. The error bars show the 95% confidence interval.</p>
+</div>
+
+
+``` r
+nfhs5_disconnect(con)
+```

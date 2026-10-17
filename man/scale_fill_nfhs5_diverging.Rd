@@ -7,38 +7,27 @@
 scale_fill_nfhs5_diverging(midpoint = 0, ...)
 }
 \arguments{
-\item{midpoint}{Data value mapped to the mid colour (\code{"#F7F7F7"}). Default
+\item{midpoint}{Data value for the middle color (\code{"#F7F7F7"}). Default
 \code{0}.}
 
-\item{...}{Passed to \code{\link[ggplot2:scale_fill_gradient2]{ggplot2::scale_fill_gradient2()}}.}
+\item{...}{Goes to \code{\link[ggplot2:scale_fill_gradient2]{ggplot2::scale_fill_gradient2()}}.}
 }
 \value{
 A ggplot2 scale.
 }
 \description{
-Wraps \code{\link[ggplot2:scale_fill_gradient2]{ggplot2::scale_fill_gradient2()}} using the three anchor colours from
-\code{nfhs5_palettes$diverging} (blue-white-red). Use for choropleth maps where
-the colour ramp should be centred at a specific data value, such as the
-national mean.
-}
-\details{
-Unlike \code{\link[=scale_fill_nfhs5_c]{scale_fill_nfhs5_c()}}, which wraps \code{scale_fill_gradientn()}, this
-function supports a \code{midpoint} argument that pins the neutral colour to a
-specific data value.
+Calls \code{\link[ggplot2:scale_fill_gradient2]{ggplot2::scale_fill_gradient2()}} with the three anchor colors from
+\code{nfhs5_palettes$diverging} (blue-white-red). Use it for choropleth maps
+when the center of the color ramp must be at a specific data value, for
+example the national mean. The \code{midpoint} argument sets this value.
+\code{\link[=scale_fill_nfhs5_c]{scale_fill_nfhs5_c()}} does not have this argument.
 }
 \examples{
-\dontrun{
-national_mean <- mean(state_df$prevalence)
-
-ggplot(map_sf, aes(fill = prevalence)) +
-  geom_sf(colour = "white", linewidth = 0.25) +
-  scale_fill_nfhs5_diverging(
-    midpoint = national_mean,
-    name     = "\% prevalence",
-    na.value = "grey85",
-    labels   = scales::label_number(suffix = "\%")
-  )
-}
+library(ggplot2)
+df <- data.frame(state = LETTERS[1:6], prevalence = c(31, 42, 38, 55, 27, 46))
+ggplot(df, aes(state, prevalence, fill = prevalence)) +
+  geom_col() +
+  scale_fill_nfhs5_diverging(midpoint = mean(df$prevalence), name = "\% prevalence")
 }
 \seealso{
 \code{\link[=scale_fill_nfhs5_c]{scale_fill_nfhs5_c()}}, \link{nfhs5_palettes}

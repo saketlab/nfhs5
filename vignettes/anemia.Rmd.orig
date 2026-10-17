@@ -1,0 +1,243 @@
+---
+title: "Anemia Prevalence"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Anemia Prevalence}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  fig.path = "images/anemia-",
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 9,
+  fig.height = 5,
+  dpi = 150,
+  out.width = "100%"
+)
+```
+
+NFHS-5 measured the hemoglobin of women age 15-49 with a finger-prick test for anemia. This vignette calculates anemia prevalence for India, by state and district, and by wealth and residence. Then it measures how much anemia changes across the wealth distribution.
+
+```{r connect}
+library(nfhs5)
+options(survey.lonely.psu = "adjust") # Some NFHS-5 strata have only one PSU
+library(dplyr)
+library(ggplot2)
+library(survey)
+
+con <- nfhs5_connect("~/data/nfhs5")
+```
+
+## Find the variables
+
+```{r find-vars}
+nfhs5_find(con, "anemia")
+```
+
+`v457` is the anemia level of each woman:
+
+```{r val-labels}
+nfhs5_val_labels(con, "v457", table = "individual")
+```
+
+Codes 1 to 3 are severe, moderate and mild anemia. Code 4 is not anemic. The filter `v457 %in% 1:4` keeps only women with a valid test.
+
+As in the DHS reports, each prevalence below uses the survey weights and sample design from `nfhs5_svydesign()`.
+
+```{r design}
+anemia_data <- nfhs5_domain(con, "anemia", decode = FALSE) |>
+  filter(v457 %in% 1:4) |>
+  collect() |>
+  mutate(anemic = nfhs5_anemic(v457))
+
+anemia_design <- nfhs5_svydesign(anemia_data)
+```
+
+## National distribution
+
+```{r national}
+national <- svytable(~v457, anemia_design) |>
+  prop.table() |>
+  as.data.frame() |>
+  mutate(pct = Freq * 100) |>
+  nfhs5_decode(con, v457, table = "individual")
+
+national
+```
+
+```{r national-plot, fig.height = 3.5, fig.cap = "Distribution of anemia levels in women age 15-49 (survey-weighted), NFHS-5."}
+ggplot(national, aes(x = v457_label, y = pct, fill = v457_label)) +
+  geom_col(width = 0.6, show.legend = FALSE) +
+  scale_fill_manual(values = nfhs5_colours[c("not anemic", "mild", "moderate", "severe")]) +
+  scale_y_percent() +
+  labs(x = NULL, y = NULL, title = "Distribution of anemia levels, NFHS-5") +
+  theme_nfhs5()
+```
+
+## By state
+
+```{r find-region}
+nfhs5_find(con, "region")
+```
+
+`v024` is the state. `nfhs5_svyby()` returns the weighted percentage for each state with its standard error and 95% confidence interval.
+
+```{r by-state}
+state_anemia <- nfhs5_svyby(anemia_design, ~anemic, ~v024) |>
+  nfhs5_decode(con, v024, table = "individual")
+```
+
+```{r state-bar, fig.height = 7, fig.cap = "Anemia prevalence (any severity, survey-weighted) in women age 15-49, by state."}
+nfhs5_plot_ranked_bar(state_anemia, anemic, fill = nfhs5_colours[["Mothers"]], text = TRUE) +
+  scale_y_percent(expand = expansion(mult = c(0, 0.12))) +
+  labs(y = "% with any anemia", title = "Anemia prevalence by state, NFHS-5")
+```
+
+## State map
+
+```{r state-map, message = FALSE, fig.cap = "Anemia prevalence by state. A darker color shows a higher prevalence."}
+nfhs5_plot_map(state_anemia, anemic, name = "% anemic") +
+  labs(
+    title = "Anemia prevalence by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21)"
+  )
+```
+
+## District map
+
+State averages do not show large differences between districts. The district values below are unweighted sample percentages. Do not use them as official district estimates. Districts with fewer than 25 tested women are gray.
+
+```{r by-district}
+# Unweighted means. The number of PSUs in a district is too small for a stable survey variance.
+dist_anemia <- anemia_data |>
+  nfhs5_by_district() |>
+  summarise(
+    pct_anemic = mean(anemic, na.rm = TRUE) * 100,
+    n          = n(),
+    .groups    = "drop"
+  ) |>
+  filter(n >= 25)
+```
+
+```{r district-map, message = FALSE, fig.width = 8, fig.height = 9, fig.cap = "Anemia prevalence by district (unweighted sample %). Districts with fewer than 25 tested women are gray."}
+nfhs5_plot_map(dist_anemia, pct_anemic, level = "district", name = "% anemic") +
+  labs(
+    title   = "Anemia prevalence by district, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). Unweighted sample %. Districts with n < 25 are gray."
+  ) +
+  theme(legend.position = "right", legend.key.height = unit(2.5, "lines"))
+```
+
+## By wealth and residence
+
+```{r find-wealth-residence}
+nfhs5_find(con, "wealth index")
+nfhs5_find(con, "type of place")
+```
+
+`v190` is the wealth quintile (1 = poorest, 5 = richest). `v025` is
+urban/rural residence (1 = urban, 2 = rural).
+
+```{r wealth-residence}
+wealth_res <- nfhs5_svyby(anemia_design, ~anemic, ~ v190 + v025) |>
+  filter(v190 %in% 1:5, v025 %in% 1:2) |>
+  nfhs5_decode(con, v190, table = "individual") |>
+  nfhs5_decode(con, v025, table = "individual") |>
+  mutate(v025_label = nfhs5_title_case(v025_label))
+```
+
+```{r wealth-plot, fig.cap = "Anemia prevalence by wealth quintile and residence type (survey-weighted)."}
+ggplot(
+  wealth_res,
+  aes(
+    x = v190_label, y = anemic, fill = v025_label,
+    group = v025_label
+  )
+) +
+  geom_col(position = "dodge", width = 0.65) +
+  scale_fill_manual(values = nfhs5_colours[c("Urban", "Rural")]) +
+  scale_y_percent() +
+  labs(
+    x = NULL, y = "% with any anemia",
+    title = "Anemia by wealth quintile and residence, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21)"
+  ) +
+  theme_nfhs5()
+```
+
+## Severity by wealth
+
+```{r severity-wealth}
+severity_wealth <- svytable(~ v190 + v457, anemia_design) |>
+  prop.table(margin = 1) |> # share in each wealth quintile
+  as.data.frame() |>
+  filter(v190 %in% 1:5, v457 != "4") |> # remove "not anemic" (code 4) from the stacked bars
+  mutate(pct = Freq * 100) |>
+  nfhs5_decode(con, v190, table = "individual") |>
+  nfhs5_decode(con, v457, table = "individual")
+```
+
+```{r severity-plot, fig.cap = "Anemia severity by wealth quintile (survey-weighted share of women in each quintile)."}
+ggplot(
+  severity_wealth,
+  aes(x = v190_label, y = pct, fill = v457_label)
+) +
+  geom_col(width = 0.65) +
+  scale_fill_manual(values = nfhs5_colours[c("mild", "moderate", "severe")]) +
+  scale_y_percent() +
+  labs(
+    x = NULL, y = "% of all women",
+    fill = "Severity",
+    title = "Anemia severity by wealth quintile, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21)"
+  ) +
+  theme_nfhs5()
+```
+
+## Health equity: concentration index
+
+The concentration index shows if anemia occurs more in poorer women or in
+richer women. Its range is -1 (all anemia in the poorest) to +1 (all anemia
+in the richest). A value of 0 means no wealth gradient.
+`nfhs5_concentration_index()` ranks women by the continuous wealth score
+`v191` and applies the survey weights.
+
+```{r ci-var}
+nfhs5_var_label(con, "v191", table = "individual") # continuous wealth factor score
+```
+
+```{r concentration-index}
+ci <- with(anemia_data, nfhs5_concentration_index(anemic, rank_by = v191, weight = v005))
+round(ci, 4)
+```
+
+A negative index means that anemia is more frequent in poorer women. The
+concentration curve shows the same gradient. It plots the cumulative share
+of anemia against the cumulative share of women, from poorest to richest.
+
+```{r concentration-curve, fig.height = 4.5, fig.cap = "Concentration curve for anemia. A curve above the diagonal shows that anemia is more frequent in poorer women."}
+lorenz <- with(anemia_data, nfhs5_concentration_curve(anemic, rank_by = v191, weight = v005))
+
+ggplot(lorenz, aes(x = cum_pop, y = cum_outcome)) +
+  geom_abline(
+    slope = 1, intercept = 0, linetype = "dashed",
+    colour = "#aaaaaa", linewidth = 0.5
+  ) +
+  geom_line(colour = nfhs5_colours[["Mothers"]], linewidth = 1) +
+  scale_x_continuous(labels = scales::label_percent()) +
+  scale_y_continuous(labels = scales::label_percent()) +
+  labs(
+    x       = "Cumulative population share (poorest to richest)",
+    y       = "Cumulative anemia share",
+    title   = paste0("Concentration curve for anemia (index = ", round(ci, 3), "), NFHS-5"),
+    caption = "Source: NFHS-5 (2019-21). Women are in order of the v191 wealth factor score."
+  ) +
+  theme_nfhs5()
+```
+
+```{r disconnect}
+nfhs5_disconnect(con)
+```

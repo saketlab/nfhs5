@@ -4,33 +4,45 @@
 \alias{nfhs5_cross}
 \title{Cross-table lazy tbl from variable names}
 \usage{
-nfhs5_cross(con, variables, extra_vars = c("caseid", "v024", "v025"))
+nfhs5_cross(
+  con,
+  variables,
+  extra_vars = c("caseid", "v024", "v025"),
+  table = NULL
+)
 }
 \arguments{
 \item{con}{Connection from \code{\link[=nfhs5_connect]{nfhs5_connect()}}.}
 
-\item{variables}{Character vector of variable names (case-insensitive).}
+\item{variables}{Character vector of variable names (not case-sensitive).
+The function stops if it cannot find a table for a variable.}
 
-\item{extra_vars}{Variables always included in the SELECT regardless of
-lookup (default: \code{caseid}, \code{v024}, \code{v025}).}
+\item{extra_vars}{More variables to include in the SELECT, if they are
+available (default: \code{caseid}, \code{v024}, \code{v025}). If the view does not have
+one of them, the function skips it and gives a warning.}
+
+\item{table}{Table or pre-joined view to use, if more than one table or
+view contains the requested variables.}
 }
 \value{
-Lazy \code{tbl_dbi} selecting the requested columns.
+Lazy \code{tbl_dbi} with the requested columns.
 }
 \description{
-Looks up which tables the requested variables live in, picks the correct
-pre-joined view, and returns a lazy \code{tbl} selecting those columns. No join
-code required.
+Finds the tables that contain the requested variables, selects the correct
+pre-joined view, and returns a lazy \code{tbl} with those columns. No join code
+is necessary.
 }
 \examples{
-\dontrun{
-# Child stunting + mother anemia, auto-joined via mother_child
-nfhs5_cross(con, c("hw5", "v457")) |>
-  dplyr::filter(!is.na(hw5), !is.na(v457)) |>
+\dontshow{if (!is.null(getOption("nfhs5.data_dir"))) withAutoprint(\{ # examplesIf}
+con <- nfhs5_connect()
+# Child stunting and mother anemia, joined through mother_child
+nfhs5_cross(con, c("hw70", "v457"), table = "mother_child") |>
+  dplyr::filter(!is.na(hw70), !is.na(v457)) |>
+  head(5) |>
   dplyr::collect()
 
-# Add state + residence to the same query
-nfhs5_cross(con, c("hw5", "v457", "v024", "v025")) |>
-  dplyr::collect()
-}
+# v024 is in more than one table. Select one table
+nfhs5_cross(con, "v024", table = "individual")
+nfhs5_disconnect(con)
+\dontshow{\}) # examplesIf}
 }

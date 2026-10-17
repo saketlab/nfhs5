@@ -2,31 +2,31 @@
 % Please edit documentation in R/geometry.R
 \name{nfhs5_attach_geometry}
 \alias{nfhs5_attach_geometry}
-\title{Attach NFHS-5 geometry to a summarised data frame}
+\title{Attach NFHS-5 geometry to a summarized data frame}
 \usage{
 nfhs5_attach_geometry(df, level = c("state", "district"), bharatviz_dir = NULL)
 }
 \arguments{
 \item{df}{Data frame with a \code{v024} column (state) or \code{sdist} column
-(district). Typically the result of a \code{collect()} + \code{nfhs5_by_state()} or
+(district). Usually the result of a \code{collect()} + \code{nfhs5_by_state()} or
 \code{nfhs5_by_district()} pipeline.}
 
 \item{level}{\code{"state"} or \code{"district"}.}
 
 \item{bharatviz_dir}{Optional path to the root of a local bharatviz clone.
-Falls back to \code{getOption("nfhs5.bharatviz_dir")}, then to fetching from
-\verb{https://bharatviz.org/}.}
+If \code{NULL}, the function uses \code{getOption("nfhs5.bharatviz_dir")}, then
+downloads from \verb{https://geo.bharatviz.org/}.}
 }
 \value{
-An \code{sf} data frame: one row per geographic unit, geometry column
-attached, columns from \code{df} added. Units without a match in \code{df} have \code{NA}
-for the data columns (so every map feature is drawn).
+An \code{sf} data frame with one row for each geographic unit, a
+geometry column, and the columns from \code{df}. Units that are not in \code{df}
+have \code{NA} in the data columns. Thus, the map shows all features.
 }
 \description{
 Joins state or district boundaries from the
-\href{https://bharatviz.org}{bharatviz} GeoJSON files to a data frame produced
-by \code{nfhs5_by_state()} or \code{nfhs5_by_district()}. Returns an \code{sf} object
-ready for \code{ggplot2::geom_sf()} or \code{tmap}.
+\href{https://bharatviz.org}{bharatviz} GeoJSON files to a data frame from
+\code{nfhs5_by_state()} or \code{nfhs5_by_district()}. Gives an \code{sf} object for
+\code{ggplot2::geom_sf()} or \code{tmap}.
 }
 \details{
 \subsection{Join keys}{
@@ -40,41 +40,37 @@ Your data frame must contain an \code{sdist} column.
 
 \subsection{Geometry source}{
 
-By default the function fetches pre-simplified GeoJSON files from
-\verb{https://bharatviz.org/}:
+By default, the function downloads pre-simplified GeoJSON files from
+\verb{https://geo.bharatviz.org/geojsons/districts/}:
 \itemize{
 \item \code{India_NFHS5_states_simplified.geojson}
 \item \code{India_NFHS5_districts_simplified.geojson}
 }
 
-Pass \code{bharatviz_dir} (or set \code{options(nfhs5.bharatviz_dir = ...)}) to load
-from a local bharatviz clone instead. Useful for offline use or to pin a
-specific version.
+To use a local bharatviz clone, give \code{bharatviz_dir} (or set
+\code{options(nfhs5.bharatviz_dir = ...)}). Use this to work offline or to use
+one specific version.
+
+In an MCP client, connect to the MCP server of bharatviz
+(\verb{https://bharatviz.saketlab.org/api/mcp}, refer to its \code{.well-known/mcp.json})
+for boundaries and maps. Use it together with the nfhs5 MCP server
+(\code{vignette("using-mcp")}). The aggregate responses of nfhs5 contain no geometry.
 }
 }
 \examples{
-\dontrun{
-con <- nfhs5_connect("~/data/nfhs5")
-
-# State map of stunting prevalence (GeoJSON fetched from bharatviz.org)
+\dontshow{if (!is.null(getOption("nfhs5.data_dir")) && requireNamespace("sf", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+con <- nfhs5_connect()
+# State map of stunting prevalence (GeoJSON from geo.bharatviz.org)
 pct_stunted <- nfhs5_domain(con, "nutrition", decode = FALSE) |>
   nfhs5_by_state() |>
-  dplyr::summarise(pct_stunted = mean(hw5 < -200L, na.rm = TRUE) * 100) |>
+  dplyr::summarise(pct_stunted = mean(as.integer(hw70 < -200L), na.rm = TRUE) * 100) |>
   dplyr::collect()
 
 map_sf <- nfhs5_attach_geometry(pct_stunted, level = "state")
-
 ggplot2::ggplot(map_sf, ggplot2::aes(fill = pct_stunted)) +
   ggplot2::geom_sf(colour = "white", linewidth = 0.3) +
-  ggplot2::scale_fill_distiller(palette = "YlOrRd", direction = 1) +
-  theme_nfhs5()
-
-# District map
-edu_dist <- nfhs5_domain(con, "education", decode = FALSE) |>
-  nfhs5_by_district() |>
-  dplyr::summarise(mean_schooling = mean(v133, na.rm = TRUE)) |>
-  dplyr::collect()
-
-map_sf <- nfhs5_attach_geometry(edu_dist, level = "district")
-}
+  scale_fill_nfhs5_c("sequential_warm") +
+  theme_nfhs5_map()
+nfhs5_disconnect(con)
+\dontshow{\}) # examplesIf}
 }

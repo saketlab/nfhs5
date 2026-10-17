@@ -58,7 +58,7 @@ register_views <- function(con) {
         )
       ),
       error = function(e) {
-        cli::cli_warn("Could not register view {.val {view_name}}: {e$message}")
+        cli::cli_warn("Cannot register view {.val {view_name}}: {e$message}")
       }
     )
   }

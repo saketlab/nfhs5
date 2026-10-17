@@ -1,0 +1,193 @@
+---
+title: "Child Malnutrition"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Child Malnutrition}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  fig.path = "images/child-malnutrition-",
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 9,
+  fig.height = 5.5,
+  dpi = 150,
+  out.width = "100%"
+)
+```
+
+NFHS-5 measured the height and weight of children under five. The
+`nutrition` domain contains the three anthropometric z-scores from the WHO
+2006 Child Growth Standards: height-for-age (`hw70`, for stunting),
+weight-for-age (`hw71`, underweight) and weight-for-height (`hw72`, wasting).
+DHS keeps each z-score multiplied by 100. Codes 9996 and higher show
+missing or incorrect measurements.
+
+```{r packages}
+library(nfhs5)
+options(survey.lonely.psu = "adjust") # Some NFHS-5 strata have only one PSU
+library(dplyr)
+library(ggplot2)
+library(survey)
+
+con <- nfhs5_connect("~/data/nfhs5")
+```
+
+## Variables
+
+```{r find-vars}
+nfhs5_find(con, "stunting")
+nfhs5_find(con, "wasting")
+nfhs5_var_label(con, "hw70", table = "children") # height-for-age z-score x 100, WHO 2006
+nfhs5_var_label(con, "hw71", table = "children") # weight-for-age z-score x 100, WHO 2006
+nfhs5_var_label(con, "hw72", table = "children") # weight-for-height z-score x 100, WHO 2006
+```
+
+## National prevalence
+
+A child is stunted, underweight or wasted when the related z-score is less
+than -2 standard deviations. `nfhs5_zscore_below()` changes the flagged codes
+to `NA`. Thus, each indicator keeps its own denominator: a child with no
+weight measurement still counts for stunting.
+
+```{r national}
+nut <- nfhs5_domain(con, "nutrition", decode = FALSE) |>
+  select(caseid, v024, sdist, v190, v025, v005, v021, v022, hw70, hw71, hw72) |>
+  collect() |>
+  mutate(
+    stunted     = nfhs5_zscore_below(hw70),
+    underweight = nfhs5_zscore_below(hw71),
+    wasted      = nfhs5_zscore_below(hw72)
+  )
+
+design <- nfhs5_svydesign(nut)
+svymean(~ stunted + underweight + wasted, design, na.rm = TRUE)
+```
+
+Stunting shows chronic undernutrition. Wasting shows acute
+undernutrition.
+
+## By state
+
+```{r find-region}
+nfhs5_find(con, "region")
+```
+
+`v024` is the state.
+
+```{r by-state}
+state_nut <- nfhs5_svyby(design, ~stunted, ~v024) |>
+  nfhs5_decode(con, v024, table = "individual")
+```
+
+```{r state-bar, fig.height = 7, fig.cap = "Stunting prevalence (HAZ < -2 SD) in children below age 5, by state."}
+nfhs5_plot_ranked_bar(state_nut, stunted, fill = nfhs5_colours[["Rural"]], text = TRUE) +
+  scale_y_percent(expand = expansion(mult = c(0, 0.12))) +
+  labs(
+    y = "% stunted",
+    title = "Child stunting by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). HAZ < -2 SD."
+  )
+```
+
+## District map
+
+```{r district-map, message = FALSE, fig.height = 9, fig.cap = "Stunting prevalence by district. Districts with fewer than 25 measured children are gray."}
+# Unweighted means. The number of PSUs in a district is too small for a stable survey variance.
+dist_nut <- nut |>
+  nfhs5_by_district() |>
+  summarise(
+    pct_stunted = mean(stunted, na.rm = TRUE) * 100,
+    n           = n(),
+    .groups     = "drop"
+  ) |>
+  filter(n >= 25)
+
+nfhs5_plot_map(dist_nut, pct_stunted, level = "district", name = "% stunted") +
+  labs(
+    title   = "Child stunting by district, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). Districts with n < 25 are gray."
+  )
+```
+
+## By wealth and residence
+
+```{r find-wealth-residence}
+nfhs5_find(con, "wealth index")
+nfhs5_find(con, "type of place")
+```
+
+`v190` is the wealth quintile (1 = poorest, 5 = richest). `v025` is
+urban/rural residence (1 = urban, 2 = rural).
+
+```{r wealth-residence, fig.cap = "Stunting prevalence by wealth quintile and residence."}
+wr <- nfhs5_svyby(design, ~stunted, ~ v190 + v025) |>
+  filter(v190 %in% 1:5, v025 %in% 1:2) |>
+  nfhs5_decode(con, v190, table = "individual") |>
+  nfhs5_decode(con, v025, table = "individual") |>
+  mutate(v025_label = nfhs5_title_case(v025_label))
+
+ggplot(wr, aes(x = v190_label, y = stunted, fill = v025_label)) +
+  geom_col(position = "dodge", width = 0.65) +
+  scale_fill_manual(values = nfhs5_colours[c("Urban", "Rural")]) +
+  scale_y_percent() +
+  labs(
+    x = NULL, y = "% stunted", fill = NULL,
+    title = "Stunting by wealth quintile and residence, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21)"
+  ) +
+  theme_nfhs5()
+```
+
+## Cross-table: stunting and maternal anemia
+
+The z-score of the child (`hw70`) is in the `children` table. The anemia
+level of the mother (`v457`) is in the `individual` table. `nfhs5_cross()`
+gets the two variables through the `mother_child` view, which connects each
+child to its mother. The survey-design columns are in many tables, so give
+the view name with `table =`.
+
+```{r cross-vars}
+nfhs5_var_label(con, "v457", table = "individual")
+nfhs5_val_labels(con, "v457", table = "individual")
+```
+
+`nfhs5_anemic()` changes `v457` to a 0/1 indicator. Codes 1 to 3 are
+anemic, code 4 is not anemic, and all other codes are `NA`.
+
+```{r cross-table}
+nut_anemia <- nfhs5_cross(con, c("hw70", "v457", "v005", "v021", "v022"), table = "mother_child") |>
+  collect() |>
+  mutate(
+    stunted       = nfhs5_zscore_below(hw70),
+    anemic_mother = nfhs5_anemic(v457)
+  )
+
+design2 <- nfhs5_svydesign(nut_anemia)
+nfhs5_svyby(design2, ~stunted, ~anemic_mother)
+```
+
+Children of anemic mothers have a higher chance of stunting. But the data
+are cross-sectional, and household poverty can cause the two conditions.
+
+## Survey-weighted regression
+
+A logistic model gives the wealth gradient in stunting, adjusted for
+residence and state:
+
+```{r regression}
+fit <- svyglm(
+  stunted ~ factor(v190) + factor(v025) + factor(v024),
+  design = design,
+  family = quasibinomial()
+)
+# Odds ratios against the poorest quintile
+exp(coef(fit)[grep("v190", names(coef(fit)))])
+```
+
+```{r disconnect}
+nfhs5_disconnect(con)
+```

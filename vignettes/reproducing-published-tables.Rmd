@@ -1,0 +1,515 @@
+---
+title: "Reproduce a Published NFHS-5 Table"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Reproduce a Published NFHS-5 Table}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+
+
+A match with a table of the NFHS-5 national report shows that the weights, survey design and variable codes of an analysis are correct.
+
+This vignette calculates Table 10.12, anemia in children age 6-59 months. The first calculation counts approximately 31,000 too many children. A consent variable corrects the problem.
+
+
+
+``` r
+library(nfhs5)
+options(survey.lonely.psu = "adjust") # Some NFHS-5 strata have only one PSU
+library(dplyr)
+library(survey)
+
+con <- nfhs5_connect("~/data/nfhs5")
+#> ✔ Connected. 8 table(s): births, children, couples, fieldworker, household_member, household, individual, men
+```
+
+## The contents of the table
+
+Table 10.12 gives the percentage of children 6-59 months with anemia (Hb
+< 11 g/dL). It divides this percentage by severity, living arrangements,
+anemia status of the mother, and wealth quintile. The primary row:
+
+| Severity | Published |
+|---|---|
+| Mild (10-10.9 g/dL) | 29.2% |
+| Moderate (7-9.9 g/dL) | 35.8% |
+| Severe (< 7 g/dL) | 2.1% |
+| **Any (< 11 g/dL)** | **67.1%** |
+| **n** | **152,752** |
+
+The two numbers to match are `n` and the prevalence of any anemia.
+
+## First calculation: the obvious filter
+
+Child anemia is `hc57` in the household member recode (the `household_member` table):
+
+
+``` r
+nfhs5_find(con, "anemia", table = "household_member")
+#> ℹ 3 variables not shown: DHS recode slots not fielded in India. Add `include_empty = TRUE` to `nfhs5_find()` to show them.
+#> ℹ Tip: use `nfhs5_domain(con, "anemia")` to get a tbl that is ready for analysis.
+#> # A tibble: 3 × 4
+#>   variable table            variable_label join_hint
+#>   <chr>    <chr>            <chr>          <chr>    
+#> 1 ha57     household_member anemia level   hh_member
+#> 2 hb57     household_member anemia level   hh_member
+#> 3 hc57     household_member anemia level   hh_member
+```
+
+`hc57` is the severity level:
+
+
+``` r
+nfhs5_val_labels(con, "hc57", table = "household_member")
+#> # A tibble: 4 × 2
+#>   value label     
+#>   <dbl> <chr>     
+#> 1     1 severe    
+#> 2     2 moderate  
+#> 3     3 mild      
+#> 4     4 not anemic
+```
+
+Codes 1 to 3 are anemic and code 4 is not anemic. The other necessary variables:
+
+Age in months:
+
+
+``` r
+nfhs5_find(con, "age in months", table = "household_member")
+#> ℹ 1 variable not shown: DHS recode slot not fielded in India. Add `include_empty = TRUE` to `nfhs5_find()` to show them.
+#> # A tibble: 1 × 4
+#>   variable table            variable_label        join_hint
+#>   <chr>    <chr>            <chr>                 <chr>    
+#> 1 hc1      household_member child's age in months hh_member
+```
+
+`hc1` is the child's age in months.
+
+Residence status. DHS tables count the de facto population: the persons who slept in the household the night before the interview:
+
+
+``` r
+nfhs5_find(con, "slept", table = "household_member")
+#> ℹ 2 variables not shown: DHS recode slots not fielded in India. Add `include_empty = TRUE` to `nfhs5_find()` to show them.
+#> # A tibble: 13 × 4
+#>    variable table            variable_label                            join_hint
+#>    <chr>    <chr>            <chr>                                     <chr>    
+#>  1 hml11    household_member number of persons who slept under this n… hh_member
+#>  2 hml12    household_member type of mosquito bed net(s) person slept… hh_member
+#>  3 hml13    household_member net designation number (hmlidx) for 1st … hh_member
+#>  4 hml14    household_member net designation number (hmlidx) for 2nd … hh_member
+#>  5 hml19    household_member person slept under an ever-treated net    hh_member
+#>  6 hml20    household_member person slept under an llin net            hh_member
+#>  7 hml21    household_member someone slept under this net last night   hh_member
+#>  8 hmla     household_member line number of person who slept in this … hh_member
+#>  9 hmlb     household_member line number of person who slept in this … hh_member
+#> 10 hmlc     household_member line number of person who slept in this … hh_member
+#> 11 hmld     household_member line number of person who slept in this … hh_member
+#> 12 hv103    household_member slept last night                          hh_member
+#> 13 hv228    household_member children under 5 slept under mosquito be… hh_member
+```
+
+`hv103` identifies de facto members:
+
+
+``` r
+nfhs5_val_labels(con, "hv103", table = "household_member")
+#> # A tibble: 2 × 2
+#>   value label
+#>   <dbl> <chr>
+#> 1     0 no   
+#> 2     1 yes
+```
+
+Code 1 means that the child slept there. Thus the filter is `hv103 == 1`.
+
+Living arrangements come from the parents' line numbers in the household roster:
+
+
+``` r
+nfhs5_find(con, "mother's line number", table = "household_member")
+#> # A tibble: 2 × 4
+#>   variable table            variable_label                             join_hint
+#>   <chr>    <chr>            <chr>                                      <chr>    
+#> 1 hc60     household_member mother's line number (woman's questionnai… hh_member
+#> 2 hv112    household_member mother's line number                       hh_member
+nfhs5_find(con, "father's line number", table = "household_member")
+#> # A tibble: 1 × 4
+#>   variable table            variable_label       join_hint
+#>   <chr>    <chr>            <chr>                <chr>    
+#> 1 hv114    household_member father's line number hh_member
+```
+
+`hv112` and `hv114` are the roster line numbers for mother and father. A value of 0 means not in the household.
+
+Wealth quintile:
+
+
+``` r
+nfhs5_find(con, "wealth index", table = "household_member")
+#> # A tibble: 10 × 4
+#>    variable table            variable_label                            join_hint
+#>    <chr>    <chr>            <chr>                                     <chr>    
+#>  1 hv270    household_member wealth index combined                     hh_member
+#>  2 hv270a   household_member wealth index for urban/rural              hh_member
+#>  3 hv271    household_member wealth index factor score combined (5 de… hh_member
+#>  4 hv271a   household_member wealth index factor score for urban/rura… hh_member
+#>  5 sv270rs  household_member wealth index - rural within state         hh_member
+#>  6 sv270s   household_member wealth index within state                 hh_member
+#>  7 sv270us  household_member wealth index - urban within state         hh_member
+#>  8 sv271rs  household_member wealth index factor score (5 decimals) -… hh_member
+#>  9 sv271s   household_member wealth index factor score within state (… hh_member
+#> 10 sv271us  household_member wealth index factor score (5 decimals) -… hh_member
+```
+
+`hv270` is the wealth quintile (1 = poorest, 5 = richest).
+
+Survey design variables:
+
+
+``` r
+nfhs5_find(con, "sample weight", table = "household_member")
+#> # A tibble: 1 × 4
+#>   variable table            variable_label                       join_hint
+#>   <chr>    <chr>            <chr>                                <chr>    
+#> 1 hv005    household_member household sample weight (6 decimals) hh_member
+nfhs5_find(con, "primary sampling unit", table = "household_member")
+#> # A tibble: 1 × 4
+#>   variable table            variable_label        join_hint
+#>   <chr>    <chr>            <chr>                 <chr>    
+#> 1 hv021    household_member primary sampling unit hh_member
+nfhs5_find(con, "sample stratum", table = "household_member")
+#> # A tibble: 0 × 4
+#> # ℹ 4 variables: variable <chr>, table <chr>, variable_label <chr>,
+#> #   join_hint <chr>
+```
+
+`hv005` is the sample weight (multiplied by 1,000,000), `hv021` is the cluster (PSU) and `hv022` is the stratum.
+
+`hv001`, `hv002` and `hvidx` identify the cluster, household and person. A later step uses them to connect children to their mothers.
+
+
+``` r
+children_v1 <- nfhs5_table(con, "household_member") |>
+  select(
+    hv001, hv002, hvidx, # cluster/household/person identifiers
+    hc1, # age in months
+    hc57, # anemia level (1 = severe, 2 = moderate, 3 = mild, 4 = not anemic)
+    hv103, # de facto member (1 = slept in the household)
+    hc52, hc55, # consent and result of the hemoglobin measurement
+    hv112, hv114, # mother's and father's line numbers
+    hv270, # wealth quintile
+    hv005, hv021, hv022 # weight, cluster (PSU), stratum
+  ) |>
+  filter(
+    hv103 == 1,
+    hc1 >= 6, hc1 <= 59,
+    hc57 %in% 1:4
+  ) |>
+  collect() |>
+  mutate(any_anaemia = nfhs5_anemic(hc57))
+
+nrow(children_v1)
+#> [1] 184184
+```
+
+That gives 184,184 children, but the published value is 152,752. The prevalence:
+
+
+``` r
+design_v1 <- nfhs5_svydesign(children_v1)
+
+svymean(~any_anaemia, design_v1, na.rm = TRUE) |> coef() * 100
+#> any_anaemia 
+#>    68.07512
+```
+
+The value is approximately 68%, one point more than the published 67.1%. The sample has children that are not in the published table.
+
+## The cause of the difference
+
+The difference of 31,432 children shows that an eligibility rule is missing. The variables for the measurement:
+
+
+``` r
+nfhs5_find(con, "blood", table = "household_member")
+#> ℹ 3 variables not shown: DHS recode slots not fielded in India. Add `include_empty = TRUE` to `nfhs5_find()` to show them.
+#> # A tibble: 13 × 4
+#>    variable table            variable_label                            join_hint
+#>    <chr>    <chr>            <chr>                                     <chr>    
+#>  1 ha62     household_member bar code for hiv blood sample             hh_member
+#>  2 hb62     household_member bar code for hiv blood sample             hh_member
+#>  3 hml34    household_member bar code for blood smear sample           hh_member
+#>  4 shb10c   household_member read consent statement - blood pressure   hh_member
+#>  5 shb16    household_member blood pressure monitor cuff size          hh_member
+#>  6 shb19    household_member blood pressure ever been checked previou… hh_member
+#>  7 shb20c   household_member read consent statement - blood glucose    hh_member
+#>  8 shb23    household_member consent given for second blood pressure … hh_member
+#>  9 shb27    household_member consent given for third blood pressure r… hh_member
+#> 10 shb55    household_member blood glucose ever been checked           hh_member
+#> 11 shb56    household_member told high blood glucose on two or more o… hh_member
+#> 12 shb57    household_member currently taking a prescribed medicine t… hh_member
+#> 13 shb73    household_member time of blood glucose reading: (hhmm - 2… hh_member
+```
+
+
+``` r
+# DHS labels use the American form "hemoglobin"
+nfhs5_find(con, "hemoglobin", table = "household_member")
+#> # A tibble: 14 × 4
+#>    variable table            variable_label                            join_hint
+#>    <chr>    <chr>            <chr>                                     <chr>    
+#>  1 ha52     household_member read consent statement - hemoglobin       hh_member
+#>  2 ha53     household_member hemoglobin level (g/dl - 1 decimal)       hh_member
+#>  3 ha55     household_member result of measurement - hemoglobin        hh_member
+#>  4 ha56     household_member hemoglobin level adjusted for altitude a… hh_member
+#>  5 hb52     household_member read consent statement - hemoglobin       hh_member
+#>  6 hb53     household_member hemoglobin level (g/dl - 1 decimal)       hh_member
+#>  7 hb55     household_member result of measurement - hemoglobin        hh_member
+#>  8 hb56     household_member hemoglobin level adjusted for altitude a… hh_member
+#>  9 hc52     household_member read consent statement - hemoglobin       hh_member
+#> 10 hc53     household_member hemoglobin level (g/dl - 1 decimal)       hh_member
+#> 11 hc55     household_member result of measurement - hemoglobin        hh_member
+#> 12 hc56     household_member hemoglobin level adjusted for altitude (… hh_member
+#> 13 hv042    household_member household selected for hemoglobin         hh_member
+#> 14 hv120    household_member children eligibility for height/weight a… hh_member
+```
+
+Four variables are important:
+
+- `hc53` : raw hemoglobin level
+- `hc55` : result of hemoglobin measurement
+- `hc56` : altitude-adjusted hemoglobin
+- `hc52` : consent for hemoglobin measurement
+
+`hc55` records if the measurement occurred:
+
+
+``` r
+nfhs5_val_labels(con, "hc55", table = "household_member")
+#> # A tibble: 4 × 2
+#>   value label            
+#>   <dbl> <chr>            
+#> 1     0 measured         
+#> 2     3 not present/other
+#> 3     4 refused          
+#> 4     6 other
+```
+
+Code 0 is "measured". The distribution of the two variables in the current sample:
+
+
+``` r
+children_v1 |> count(hc55)
+#> # A tibble: 2 × 2
+#>    hc55      n
+#>   <dbl>  <int>
+#> 1     0 184088
+#> 2    NA     96
+children_v1 |> count(hc52)
+#> # A tibble: 4 × 2
+#>    hc52      n
+#>   <dbl>  <int>
+#> 1     1 154530
+#> 2     2    381
+#> 3     7  29177
+#> 4    NA     96
+```
+
+`hc55` is 0 for almost all children. Thus a filter on `hc55` removes almost no children. The consent variable `hc52`:
+
+
+``` r
+nfhs5_val_labels(con, "hc52", table = "household_member")
+#> # A tibble: 4 × 2
+#>   value label                                      
+#>   <dbl> <chr>                                      
+#> 1     1 granted                                    
+#> 2     2 refused                                    
+#> 3     3 not present/other                          
+#> 4     7 respondent/ parent granted but no signature
+```
+
+Code 1 is signed consent and code 7 is verbal consent without a signature. Children in the two groups have valid hemoglobin values in `hc57`.
+
+## Add the consent filter
+
+
+``` r
+children_v2 <- children_v1 |>
+  filter(hc52 == 1) |> # signed consent for the hemoglobin measurement
+  mutate(
+    severe   = as.integer(hc57 == 1L),
+    moderate = as.integer(hc57 == 2L),
+    mild     = as.integer(hc57 == 3L)
+  )
+
+nrow(children_v2)
+#> [1] 154530
+```
+
+The weighted equivalent:
+
+
+``` r
+sum(children_v2$hv005 / 1e6)
+#> [1] 152369.3
+```
+
+This value is less than 400 from the published 152,752. Thus the published table keeps only children with signed consent (code 1).
+
+The remaining difference can come from the method that DHS uses to normalize weights for published counts.
+
+
+## Prevalence check
+
+
+``` r
+design_v2 <- nfhs5_svydesign(children_v2)
+
+national <- svymean(~ severe + moderate + mild + any_anaemia, design_v2, na.rm = TRUE)
+round(coef(national) * 100, 1)
+#>      severe    moderate        mild any_anaemia 
+#>         2.1        35.8        29.2        67.1
+```
+
+This matches the published 67.1%.
+
+## Prevalence by wealth quintile
+
+
+``` r
+wealth_prev <- nfhs5_svyby(design_v2, ~any_anaemia, ~hv270) |>
+  transmute(
+    wealth = factor(
+      hv270, 1:5,
+      c("Lowest", "Second", "Middle", "Fourth", "Highest")
+    ),
+    any_anaemia = round(any_anaemia, 1)
+  )
+
+wealth_prev
+#> # A tibble: 5 × 2
+#>   wealth  any_anaemia
+#>   <fct>         <dbl>
+#> 1 Lowest         71.5
+#> 2 Second         69.3
+#> 3 Middle         67.1
+#> 4 Fourth         64.2
+#> 5 Highest        62.5
+```
+
+Published: Lowest 71.5%, Second 69.3%, Middle 67.1%, Fourth 64.2%, Highest 62.6%. Four quintiles match exactly. The difference for the highest quintile is 0.1 percentage points or less.
+
+## Anemia status of the mother
+
+Table 10.12 also divides child anemia by the anemia status of the mother. This status is in the individual recode:
+
+
+``` r
+nfhs5_find(con, "anemia", table = "individual")
+#> ℹ 7 variables not shown: DHS recode slots not fielded in India. Add `include_empty = TRUE` to `nfhs5_find()` to show them.
+#> ℹ Tip: use `nfhs5_domain(con, "anemia")` to get a tbl that is ready for analysis.
+#> # A tibble: 7 × 4
+#>   variable table      variable_label join_hint                                  
+#>   <chr>    <chr>      <chr>          <chr>                                      
+#> 1 hw57_1   individual anemia level   mother_child, mother_birth, mother_couple,…
+#> 2 hw57_2   individual anemia level   mother_child, mother_birth, mother_couple,…
+#> 3 hw57_3   individual anemia level   mother_child, mother_birth, mother_couple,…
+#> 4 hw57_4   individual anemia level   mother_child, mother_birth, mother_couple,…
+#> 5 hw57_5   individual anemia level   mother_child, mother_birth, mother_couple,…
+#> 6 hw57_6   individual anemia level   mother_child, mother_birth, mother_couple,…
+#> 7 v457     individual anemia level   mother_child, mother_birth, mother_couple,…
+nfhs5_val_labels(con, "v457", table = "individual")
+#> # A tibble: 4 × 2
+#>   value label     
+#>   <dbl> <chr>     
+#> 1     1 severe    
+#> 2     2 moderate  
+#> 3     3 mild      
+#> 4     4 not anemic
+```
+
+`v457` uses the same 1-4 codes as `hc57`. The join connects children to mothers on cluster, household and the roster line number of the mother (`hv112` for the child, `v003` for the mother):
+
+
+``` r
+mother_anemia <- nfhs5_table(con, "individual") |>
+  select(v001, v002, v003, v457) |>
+  collect() |>
+  rename(hv001 = v001, hv002 = v002, hv112 = v003) |>
+  mutate(mother_anemia = case_when(
+    v457 == 4L ~ "Not anaemic",
+    v457 == 3L ~ "Mildly anaemic",
+    v457 == 2L ~ "Moderately anaemic",
+    v457 == 1L ~ "Severely anaemic"
+  ))
+
+children_final <- children_v2 |>
+  left_join(mother_anemia, by = c("hv001", "hv002", "hv112")) |>
+  mutate(living_arrangement = case_when(
+    hv112 > 0 & hv114 > 0 ~ "Lives with both parents",
+    hv112 > 0 & hv114 == 0 ~ "Lives with mother (not father)",
+    hv112 == 0 & hv114 > 0 ~ "Lives with father (not mother)",
+    TRUE ~ "Lives with neither parent"
+  ))
+
+mean(!is.na(children_final$mother_anemia))
+#> [1] 0.9864169
+```
+
+Approximately 99% of children match a mother with a measured anemia status. The published table agrees: its "Mother's anaemia status" rows add to 61,920 + 40,152 + 46,149 + 3,281 = 151,502 (99% of 152,752). The other children have no mother in the household (`hv112 == 0`), or the survey did not interview the mother. Only this part of the table does not include these children:
+
+
+``` r
+design_mother <- nfhs5_svydesign(filter(children_final, !is.na(mother_anemia)))
+
+nfhs5_svyby(design_mother, ~any_anaemia, ~mother_anemia) |>
+  transmute(mother_anemia, any_pct = round(any_anaemia, 1)) |>
+  arrange(match(
+    mother_anemia,
+    c("Not anaemic", "Mildly anaemic", "Moderately anaemic", "Severely anaemic")
+  ))
+#> # A tibble: 4 × 2
+#>   mother_anemia      any_pct
+#>   <chr>                <dbl>
+#> 1 Not anaemic           59.9
+#> 2 Mildly anaemic        68.6
+#> 3 Moderately anaemic    74.6
+#> 4 Severely anaemic      77.1
+```
+
+Published: Not anaemic 60.0%, Mildly anaemic 68.7%, Moderately anaemic 74.6%, Severely anaemic 77.1%.
+
+## Living arrangements
+
+
+``` r
+design_final <- nfhs5_svydesign(children_final)
+
+nfhs5_svyby(design_final, ~any_anaemia, ~living_arrangement) |>
+  transmute(living_arrangement, any_pct = round(any_anaemia, 1))
+#> # A tibble: 4 × 2
+#>   living_arrangement             any_pct
+#>   <chr>                            <dbl>
+#> 1 Lives with both parents           67.1
+#> 2 Lives with father (not mother)    67.9
+#> 3 Lives with mother (not father)    67.2
+#> 4 Lives with neither parent         75.7
+```
+
+Published: both parents 67.1%, mother only 67.2%, father only 67.9%, neither 75.8%.
+
+## Summary
+
+The missing filter was `hc52 == 1`. It is easy to miss: children with only verbal consent (`hc52 == 7`) have valid hemoglobin values in `hc57`, and the table notes of the report do not give this limit.
+
+If a sample size does not match a published table, examine the consent and eligibility variables for the measurement.
+
+
+``` r
+nfhs5_disconnect(con)
+```

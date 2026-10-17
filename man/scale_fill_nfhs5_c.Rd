@@ -2,40 +2,37 @@
 % Please edit documentation in R/theme.R
 \name{scale_fill_nfhs5_c}
 \alias{scale_fill_nfhs5_c}
-\title{Continuous fill scale using an NFHS-5 sequential or diverging palette}
+\title{Continuous fill scale with an NFHS-5 sequential or diverging palette}
 \usage{
 scale_fill_nfhs5_c(palette = "sequential_blue", ...)
 }
 \arguments{
-\item{palette}{Name from \link{nfhs5_palettes} or a character vector of colours.
+\item{palette}{Name from \link{nfhs5_palettes} or a character vector of colors.
 Default \code{"sequential_blue"}. Diverging options: \code{"diverging"},
 \code{"diverging_spectral"}, \code{"diverging_rdylbu"}, \code{"diverging_piyg"},
 \code{"diverging_prgn"}, \code{"diverging_brbg"}.}
 
-\item{...}{Passed to \code{\link[ggplot2:scale_fill_gradientn]{ggplot2::scale_fill_gradientn()}}.}
+\item{...}{Goes to \code{\link[ggplot2:scale_fill_gradientn]{ggplot2::scale_fill_gradientn()}}.}
 }
 \value{
 A ggplot2 scale.
 }
 \description{
-Wraps \code{\link[ggplot2:scale_fill_gradientn]{ggplot2::scale_fill_gradientn()}}. For choropleth maps and heatmaps.
+Calls \code{\link[ggplot2:scale_fill_gradientn]{ggplot2::scale_fill_gradientn()}}. Use it for choropleth maps and heatmaps.
 }
 \details{
-\code{palette} takes any name from \link{nfhs5_palettes} or a character vector of
-hex colours.
+\code{palette} accepts a name from \link{nfhs5_palettes} or a character vector of
+hex colors.
 }
 \examples{
-\dontrun{
-ggplot(map_sf, aes(fill = pct_anemic)) +
-  geom_sf() +
+library(ggplot2)
+grid <- expand.grid(x = 1:5, y = 1:5)
+grid$value <- grid$x * grid$y
+ggplot(grid, aes(x, y, fill = value)) +
+  geom_tile() +
   scale_fill_nfhs5_c("sequential_warm")
 
-ggplot(map_sf, aes(fill = change)) +
-  geom_sf() +
-  scale_fill_nfhs5_c("diverging_spectral", midpoint = 0)
-
 scale_fill_nfhs5_c(c("#ffffff", "#08519C"))
-}
 }
 \seealso{
 \code{\link[=scale_fill_nfhs5]{scale_fill_nfhs5()}}, \code{\link[=scale_colour_nfhs5_c]{scale_colour_nfhs5_c()}}, \link{nfhs5_palettes}

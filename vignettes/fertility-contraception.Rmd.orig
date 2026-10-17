@@ -1,0 +1,160 @@
+---
+title: "Fertility and Contraception"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Fertility and Contraception}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  fig.path = "images/fertility-contraception-",
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 9,
+  fig.height = 5.5,
+  dpi = 150,
+  out.width = "100%"
+)
+```
+
+NFHS-5 asked each woman how many births she had, which contraceptive
+method she uses, and if she wants more children. The
+`reproductive_health` domain has the primary variables: children ever born
+(`v201`), current method (`v312`), unmet need (`v626a`) and current pregnancy
+(`v213`).
+
+```{r packages}
+library(nfhs5)
+options(survey.lonely.psu = "adjust") # Some NFHS-5 strata have only one PSU
+library(dplyr)
+library(ggplot2)
+library(survey)
+
+con <- nfhs5_connect("~/data/nfhs5")
+```
+
+## Variables
+
+```{r find-vars}
+nfhs5_find(con, "children ever born")
+nfhs5_var_label(con, "v012", table = "individual") # respondent's current age
+nfhs5_var_label(con, "v024", table = "individual") # state
+nfhs5_val_labels(con, "v312", table = "individual")
+nfhs5_val_labels(con, "v626a", table = "individual")
+```
+
+The code below counts `v312` codes 1-7, 11, 13 and 14 as modern methods
+(pill, IUD, injections, diaphragm, male condom, female and male
+sterilization, implants, LAM and female condom). Codes 8-10 are traditional
+methods. In `v626a`, codes 1 and 2 are unmet need to space births and to
+limit births. Codes 3 and 4 are met need (current users). The
+`demand_denom` column identifies women with a demand for family planning.
+SDG 3.7.1 at the end uses this column.
+
+All rates in this vignette use all women age 15-49 as the denominator. The
+NFHS-5 reports give contraceptive prevalence for currently married women.
+Thus, the published values are higher.
+
+```{r classify}
+rh <- nfhs5_domain(con, "reproductive_health", decode = FALSE) |>
+  filter(v012 >= 15, v201 >= 0) |>
+  collect() |>
+  mutate(
+    age_grp = cut(v012,
+      breaks = c(15, 20, 25, 30, 35, 40, 45, 50),
+      right  = FALSE,
+      labels = c("15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49")
+    ),
+    unmet = as.integer(v626a %in% 1:2),
+    modern = as.integer(v312 %in% c(1:7, 11, 13, 14)),
+    demand_denom = as.integer(v626a %in% 1:4 | modern == 1L)
+  )
+
+design <- nfhs5_svydesign(rh)
+```
+
+## Children ever born by age group
+
+```{r ceb}
+ceb_age <- nfhs5_svyby(design, ~v201, ~age_grp, scale = 1)
+ceb_age
+```
+
+```{r ceb-plot, fig.height = 4, fig.cap = "The bars show the mean number of children ever born for each age group. The error bars show the 95% confidence interval."}
+ceb_age |>
+  ggplot(aes(x = age_grp, y = v201)) +
+  geom_col(fill = nfhs5_colours[["Urban"]], width = 0.65) +
+  geom_errorbar(aes(ymin = v201_low, ymax = v201_high),
+    width = 0.25, linewidth = 0.6
+  ) +
+  labs(
+    x = "Age group", y = "Mean children ever born",
+    title = "Cumulative fertility by age group, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). Error bars: 95% CI."
+  ) +
+  theme_nfhs5()
+```
+
+## Contraceptive prevalence rate
+
+The modern contraceptive prevalence rate (CPR) is the percentage of women who currently use a modern method.
+
+```{r cpr}
+# The "Unmet need" section also uses state_ds for demand_satisfied
+state_ds <- nfhs5_svyby(design, ~ modern + demand_denom, ~v024) |>
+  mutate(demand_satisfied = modern / demand_denom * 100) |>
+  nfhs5_decode(con, v024, table = "individual")
+```
+
+```{r cpr-bar, fig.height = 7, fig.cap = "The bars show the modern contraceptive prevalence rate for each state."}
+nfhs5_plot_ranked_bar(state_ds, modern) +
+  scale_y_percent(expand = expansion(mult = c(0, 0.08))) +
+  labs(
+    y = "Modern CPR (%)",
+    title = "Modern contraceptive prevalence by state, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). Error bars: 95% CI."
+  )
+```
+
+## Method mix
+
+The plot shows all nonzero `v312` codes for all users, of all marital
+statuses. The method names come from the value labels of the survey.
+
+```{r method-mix, fig.height = 4, fig.cap = "The bars show the method mix: the percentage of all contraceptive users who use each method."}
+rh |>
+  filter(v312 > 0) |> # code 0 = no current method
+  count(v312, wt = v005 / 1e6) |>
+  mutate(pct = n / sum(n) * 100) |>
+  nfhs5_decode(con, v312, table = "individual") |>
+  mutate(v312_label = nfhs5_title_case(v312_label)) |>
+  nfhs5_plot_ranked_bar(pct, category = v312_label, fill = nfhs5_colours[["Rural"]]) +
+  scale_y_percent() +
+  labs(
+    y = "Share of users (%)",
+    title = "Method mix of contraceptive users, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). The percentages use the survey weights."
+  )
+```
+
+## Unmet need
+
+SDG indicator 3.7.1 is the proportion of demand for family planning that
+modern methods satisfy: modern CPR divided by total demand. Total demand is
+the use of a method (modern or traditional) plus unmet need. `demand_denom`
+identifies these women.
+
+```{r unmet}
+national_unmet <- svymean(~unmet, design, na.rm = TRUE)
+national_unmet
+```
+
+```{r demand-satisfied}
+head(arrange(state_ds, demand_satisfied))
+```
+
+```{r disconnect}
+nfhs5_disconnect(con)
+```

@@ -2,7 +2,7 @@
 % Please edit documentation in R/theme.R
 \name{nfhs5_palettes}
 \alias{nfhs5_palettes}
-\title{Curated palettes for NFHS-5 visualisations}
+\title{Curated palettes for NFHS-5 visualizations}
 \format{
 A named list of character vectors.
 }
@@ -10,10 +10,10 @@ A named list of character vectors.
 nfhs5_palettes
 }
 \value{
-A named list of character vectors of hex colour codes.
+A named list of character vectors of hex color codes.
 }
 \description{
-A named list of character vectors, each a ready-to-use colour ramp.
+A named list of character vectors. Each vector is a color ramp.
 }
 \details{
 \strong{Sequential}\tabular{lll}{
@@ -26,7 +26,7 @@ A named list of character vectors, each a ready-to-use colour ramp.
 
 
 \strong{Diverging} (all 7-stop ColorBrewer ramps, light midpoint)\tabular{lll}{
-   Name \tab Colours \tab Best for \cr
+   Name \tab Colors \tab Best for \cr
    \code{diverging} \tab Blue-white-red (RdBu) \tab Generic change-from-baseline \cr
    \code{diverging_spectral} \tab Red-yellow-green-blue (Spectral) \tab Multi-class divergence \cr
    \code{diverging_rdylbu} \tab Red-yellow-blue \tab Temperature / index maps \cr
@@ -36,8 +36,8 @@ A named list of character vectors, each a ready-to-use colour ramp.
 }
 
 
-Pass any name to \code{\link[=scale_fill_nfhs5_c]{scale_fill_nfhs5_c()}} or \code{\link[=scale_colour_nfhs5_c]{scale_colour_nfhs5_c()}},
-or a raw character vector of hex colours.
+Give a name to \code{\link[=scale_fill_nfhs5_c]{scale_fill_nfhs5_c()}} or \code{\link[=scale_colour_nfhs5_c]{scale_colour_nfhs5_c()}}.
+These functions also accept a character vector of hex colors.
 }
 \examples{
 nfhs5_palettes$qualitative

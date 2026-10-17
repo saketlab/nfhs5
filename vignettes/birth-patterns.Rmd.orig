@@ -1,0 +1,184 @@
+---
+title: "Family Size and Sex of Children"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Family Size and Sex of Children}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  fig.path = "images/birth-patterns-",
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 10,
+  fig.height = 5.5,
+  dpi = 150,
+  out.width = "100%"
+)
+```
+
+Each woman that NFHS-5 interviewed gave a full birth history: the order, sex and date of birth of each child. This vignette uses these histories to examine family size and the sex composition of families. It also examines the age of the mother at first and last birth. For the month of birth, refer to `vignette("birth-month-seasonality")`.
+
+```{r connect}
+library(nfhs5)
+library(dplyr)
+library(ggplot2)
+
+con <- nfhs5_connect("~/data/nfhs5")
+```
+
+## Find the variables
+
+`nfhs5_domains()` lists the ready-made variable sets. `nfhs5_find()` searches variable labels.
+
+```{r find-domains}
+nfhs5_domains()
+```
+
+```{r find-births-vars}
+# Birth order, sex, and child's date of birth
+nfhs5_find(con, "birth order")
+nfhs5_find(con, "sex of child")
+nfhs5_find(con, "date of birth", table = "births")
+```
+
+```{r find-geo-vars}
+# State and district identifiers
+nfhs5_find(con, "region") # v024
+nfhs5_find(con, "district") # sdist
+```
+
+`bord` is birth order (1 = first). `b4` is the sex of the child. `b3` is the date of birth of the child as a century-month code (months since January 1900). `v024` is the state and `sdist` is the district.
+
+## Parity distribution of mothers
+
+The `births` domain has one row for each birth. Thus, women with no births are not
+in the table below. The table counts the other women by their number of children ever born.
+
+```{r parity}
+parity_dist <- nfhs5_domain(con, "births", decode = FALSE) |>
+  group_by(caseid) |>
+  summarise(parity = max(bord, na.rm = TRUE), .groups = "drop") |>
+  count(parity) |>
+  collect() |>
+  arrange(parity)
+
+parity_dist
+```
+
+## Sex sequences by parity
+
+`nfhs5_birth_sequences()` sorts the children of each mother by birth order and writes their sexes as a string: `"MMF"` means a boy, then a boy, then a girl. Then it counts the mothers with each sequence at each family size (parity). `pct` gives the percentage of each sequence in that parity.
+
+```{r sequences-national}
+seqs <- nfhs5_birth_sequences(con)
+seqs
+```
+
+```{r parity2}
+# Parity 2: MM, MF, FM, FF
+seqs |> filter(parity == 2)
+```
+
+```{r parity3}
+# Parity 3: all 8 combinations
+seqs |> filter(parity == 3)
+```
+
+```{r parity4}
+# Parity 4
+seqs |> filter(parity == 4)
+```
+
+## Sex sequences by state
+
+Son preference can cause families to stop after a boy. Thus, at higher parities, more sequences end in a boy. This pattern is different in each state.
+
+```{r sequences-state}
+seqs_state <- nfhs5_birth_sequences(con, by = "state") |>
+  nfhs5_decode(con, v024, table = "individual")
+
+# Share of two-child families that have two daughters
+seqs_state |>
+  filter(parity == 2, sequence == "FF") |>
+  arrange(desc(pct)) |>
+  select(v024_label, sequence, n, total, pct)
+```
+
+## Sex sequences by district
+
+```{r sequences-district}
+seqs_district <- nfhs5_birth_sequences(con, by = "district") |>
+  nfhs5_decode(con, v024, table = "individual") |>
+  nfhs5_decode(con, sdist, table = "individual")
+
+# The 10 districts with the largest share of 3-child families that have 3 sons
+seqs_district |>
+  filter(parity == 3, sequence == "MMM", total >= 50) |>
+  arrange(desc(pct)) |>
+  select(v024_label, sdist_label, sequence, n, total, pct) |>
+  head(10)
+```
+
+## Age of the mother at first and last birth
+
+The date of birth of the mother is `v011` in the `individual` table. The `mother_birth` view links it to each of her births:
+
+```{r find-mother-dob}
+nfhs5_find(con, "date of birth", table = "individual")
+```
+
+`v011` is a century-month code, as `b3` is. Thus, the age of the mother at a birth is `(b3 - v011) / 12` years.
+
+```{r age-data, message = FALSE}
+age_dist <- nfhs5_table(con, "mother_birth") |>
+  select(caseid, v024, sdist, v011, b3, bord) |>
+  filter(!is.na(b3), !is.na(v011), !is.na(bord)) |>
+  collect() |>
+  mutate(age_years = as.numeric(b3 - v011) / 12) |>
+  filter(age_years >= 12, age_years <= 50)
+```
+
+```{r age-summaries}
+# Median age at first birth for each district
+first_age <- age_dist |>
+  filter(bord == 1) |>
+  nfhs5_by_district() |>
+  summarise(median_age = median(age_years, na.rm = TRUE), .groups = "drop")
+
+# Get the last birth of each mother
+last_births <- age_dist |>
+  group_by(caseid) |>
+  filter(bord == max(bord)) |>
+  ungroup()
+
+# Median age at last birth for each district
+last_age <- last_births |>
+  nfhs5_by_district() |>
+  summarise(median_age = median(age_years, na.rm = TRUE), .groups = "drop")
+```
+
+```{r age-maps, message = FALSE, fig.cap = "Median age of mother at first (left) and last (right) birth, by district. Light blue shows a lower median age. Dark blue shows a higher median age. White lines show state boundaries. Districts with no data are gray."}
+# Calculate the national medians from all births, not from the district medians
+nat_first <- round(median(age_dist$age_years[age_dist$bord == 1], na.rm = TRUE), 1)
+nat_last <- round(median(last_births$age_years, na.rm = TRUE), 1)
+
+age_maps <- bind_rows(
+  "First birth" = first_age, "Last birth" = last_age, .id = "birth"
+) |>
+  mutate(birth = factor(birth, labels = paste0(c("First", "Last"), " birth (national median: ", c(nat_first, nat_last), " years)")))
+
+nfhs5_plot_map(age_maps, median_age, level = "district", facet = birth,
+               palette = "sequential_blue", name = "Years") +
+  labs(
+    title = "Median age of mother at birth by district, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). The two maps use the same color scale."
+  ) +
+  theme(legend.position = "right")
+```
+
+```{r disconnect}
+nfhs5_disconnect(con)
+```

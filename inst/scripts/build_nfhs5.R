@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# One-time conversion: NFHS5 DTA files -> Parquet + labels.duckdb
+# Conversion (one time only): NFHS5 DTA files -> Parquet + labels.duckdb
 #
 # Usage:
 #   Rscript inst/scripts/build_nfhs5.R \

@@ -1,0 +1,168 @@
+---
+title: "Prepare the NFHS-5 Data"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Prepare the NFHS-5 Data}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = FALSE)
+```
+
+The DHS Program gives NFHS-5 microdata only to registered users, so nfhs5
+does not include the data. Download the Stata files one time. Then
+`nfhs5_build()` converts them into the format that the package reads.
+
+## Get the files
+
+Register at the [DHS Program data portal](https://dhsprogram.com/data/dataset_admin/login_main.cfm)
+and request access to the India 2019-21 (NFHS-5) datasets. Give the
+details of your research project. The
+[NFHS-5 India report](https://dhsprogram.com/pubs/pdf/FR375/FR375.pdf)
+gives the questionnaires, sample design and indicator definitions.
+
+Download the Stata (`.DTA`) version of each recode that you use. Unzip the
+files into one folder. This is the DHS folder structure:
+
+```
+NFHS5/
+  Births/IABR7EFL.DTA
+  Children/IAKR7EFL.DTA
+  Couples/IACR7EFL.DTA
+  FieldWorker/IAFW7BFL.DTA
+  Household/IAHR7EFL.DTA
+  HouseholdMember/IAPR7EFL.DTA
+  Individual/IAIR7EFL.DTA
+  Men/IAMR7EFL.DTA
+```
+
+`nfhs5_build()` finds each file by its name, in all subfolders. The names
+can be in uppercase or lowercase. A flat folder is also correct. The build
+makes a table only for each file that it finds.
+
+### Download with R
+
+`nfhs5_download()` can download and unzip the files for you. It uses the
+[rdhs](https://docs.ropensci.org/rdhs/) package to log in with your DHS
+account. Your project must already have approval for NFHS-5. Put your
+credentials in `~/.Renviron`, not in a script:
+
+```
+DHS_EMAIL=you@example.org
+DHS_PASSWORD=your-password
+DHS_PROJECT=The name of your DHS project
+```
+
+Then restart R and run:
+
+```{r}
+dta <- nfhs5_download("~/data/nfhs5_dta")
+```
+
+To download only some tables, use `tables`, for example
+`nfhs5_download(dest, tables = c("individual", "children"))`.
+The DHS terms of use do not permit you to share the files.
+
+If your DHS account has only one project, you can omit `DHS_PROJECT`.
+The function finds the project when it logs in.
+
+If there are no environment variables, the function asks for your email
+and password. After the download, it asks if it can save them in a login
+file. Only your user can read this file. Then you do not type them again.
+For the location and the format of the file, refer to `?nfhs5_download`.
+
+### Download and build from the command line
+
+The package includes a command-line tool, `nfhs5`. Installation of an R
+package does not put a command on your `PATH`. Thus, install the tool one
+time, in a directory that is on your `PATH`:
+
+```r
+nfhs5_install_cli("~/.local/bin")
+```
+
+Then one command downloads the files, builds the database and shows the
+tables:
+
+```sh
+nfhs5 setup ~/data/nfhs5_dta ~/data/nfhs5
+```
+
+The tool also has the commands `download`, `build` and `status`. To use
+only some tables, add `--tables=couples,men`. For all the commands and
+options, run `nfhs5 help`.
+
+## Build the database
+
+```{r}
+library(nfhs5)
+
+nfhs5_build(
+  dta_root   = "~/data/NFHS5",
+  output_dir = "~/data/nfhs5"
+)
+```
+
+You do the build one time. Most of the time goes to the very wide
+household file. `output_dir` then contains one `.parquet` file
+for each recode and a `labels.duckdb` file with the variable and value
+labels:
+
+```{r}
+list.files("~/data/nfhs5")
+#> [1] "births.parquet"           "children.parquet"
+#> [3] "couples.parquet"          "fieldworker.parquet"
+#> [5] "household.parquet"        "household_member.parquet"
+#> [7] "individual.parquet"       "labels.duckdb"
+#> [9] "men.parquet"
+```
+
+The build uses approximately 4GB of free memory for the widest recodes.
+With `tagged_na = "drop"`, it uses approximately 3GB, but it does not record
+which answers are missing. Keep the default `chunk_bytes`. Smaller chunks
+make the build slower and, on these wide tables, use more memory. To divide
+the work, build some tables at a time with `tables =`.
+
+## Connect
+
+```{r}
+con <- nfhs5_connect("~/data/nfhs5")
+nfhs5_tables(con)
+nfhs5_disconnect(con)
+```
+
+Set the path one time in your `.Rprofile`:
+
+```{r}
+options(nfhs5.data_dir = "~/data/nfhs5")
+```
+
+Then you can use `nfhs5_connect()` without an argument.
+
+## Missing and not applicable
+
+The Stata files use two types of missing value. `.` is for a question that
+is not applicable to the respondent (NFHS-5 does not ask a non-user where she
+gets her method). `.a` is for an applicable question with no valid answer.
+In the Parquet tables, both types are `NA`, and estimates use them in the
+same way.
+The build records each `.a` cell, and `nfhs5_missing()` lists these cells:
+
+```{r}
+nfhs5_missing(con, "individual", "v326") |> dplyr::collect()
+```
+
+## Build some tables again
+
+`tables` builds again only the recodes that you name, for example after
+DHS releases a corrected file:
+
+```{r}
+nfhs5_build(
+  dta_root   = "~/data/NFHS5",
+  output_dir = "~/data/nfhs5",
+  tables     = c("individual", "births")
+)
+```

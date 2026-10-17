@@ -1,0 +1,313 @@
+---
+title: "Marriage and Cohabitation"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Marriage and Cohabitation}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+
+
+This vignette examines ever-married women in NFHS-5. It shows the month of first marriage (`s308c`) and the month of cohabitation with the husband (`v509`). It also shows the gap between them (*gauna*). The sample is the women who gave the month of marriage (`s308m` 1-12) and a complete cohabitation date (`v510 == 1`). For age at first marriage and child marriage, refer to `vignette("marriage-adolescent-fertility")`.
+
+
+``` r
+library(nfhs5)
+library(dplyr)
+library(ggplot2)
+
+con <- nfhs5_connect("~/data/nfhs5")
+source_note <- "Source: NFHS-5 (2019-21), ever-married women age 15-49, weighted."
+```
+
+
+``` r
+married <- nfhs5_table(con, "individual") |>
+  filter(v502 > 0, s308c < 9000, s308m %in% 1:12, v510 == 1)
+
+women <- married |>
+  transmute(
+    v005, v021, v022, v024, v130, s308c, v509, s308m,
+    gap = v509 - s308c,
+    age_married = floor((s308c - v011) / 12),
+    married_year = cmc_year(s308c)
+  ) |>
+  collect()
+
+# One row for each event: the first marriage (s308c) and the start of cohabitation (v509)
+events <- women |>
+  tidyr::pivot_longer(c(s308c, v509), names_to = "event", values_to = "cmc") |>
+  mutate(event = c(s308c = "Married", v509 = "Started to live together")[event])
+```
+
+## Months of marriage and of cohabitation
+
+
+``` r
+months <- nfhs5_month_share(events, cmc, by = "event", wt = v005)
+```
+
+
+``` r
+nfhs5_plot_month_radar(months, group = event) +
+  labs(
+    title = "Most first marriages occur in April and May",
+    subtitle = "Share of first marriages and of first cohabitation by calendar month.\nDashed ring: equal share (8.3%).",
+    caption = source_note
+  )
+```
+
+<img src="images/marriage-season-radar-national-1.png" alt="A radar chart shows the share of first marriages and of first cohabitation in each calendar month. The two lines are almost the same. Most events occur in April and May, and May has the largest share." width="100%" />
+
+## Regions
+
+
+``` r
+state_months <- nfhs5_month_share(events, cmc, by = c("event", "v024"), wt = v005) |>
+  nfhs5_decode(con, v024, table = "individual") |>
+  mutate(state = v024_label)
+
+regions <- state_months |>
+  filter(event == "Married") |>
+  mutate(region = nfhs5_region(v024)) |>
+  count(region, month, month_label, wt = n) |>
+  mutate(pct = 100 * n / sum(n), .by = region)
+```
+
+
+``` r
+india <- months |> filter(event == "Married") |> select(month, month_label, pct)
+
+regions |>
+  mutate(series = "Region") |>
+  bind_rows(tidyr::crossing(region = unique(regions$region), india) |> mutate(series = "All India")) |>
+  mutate(series = factor(series, levels = c("All India", "Region"))) |>
+  nfhs5_plot_month_radar(group = series, month_labels = "initial", ring_labels = FALSE,
+                         palette = c(`All India` = "grey65", Region = nfhs5_colours[["Urban"]])) +
+  facet_wrap(~region, ncol = 3) +
+  theme(strip.text = element_text(size = 10, face = "bold")) +
+  labs(
+    title = "Each region has a different calendar of marriage",
+    subtitle = "Share of first marriages by month (J = January, clockwise). Rings at each 10%.\nDashed ring: equal share (8.3%).",
+    caption = source_note
+  )
+```
+
+<img src="images/marriage-season-radar-regions-1.png" alt="Small radar charts show the share of first marriages by month in each region. A gray line shows all India. The distribution of marriages across months is different in each region." width="100%" />
+
+
+``` r
+regions |>
+  mutate(region = factor(region, levels = rev(levels(region)))) |>
+  ggplot(aes(month_label, region, fill = pct)) +
+  geom_tile(colour = "white", linewidth = 0.8) +
+  geom_text(aes(label = sprintf("%.0f", pct), colour = pct > 20), size = 3.2) +
+  scale_fill_nfhs5_c("sequential_blue", name = "% of marriages", limits = c(0, NA)) +
+  scale_colour_manual(values = c(`FALSE` = "grey20", `TRUE` = "white"), guide = "none") +
+  scale_x_discrete(position = "top") +
+  labs(x = NULL, y = NULL,
+       title = "Share of first marriages by month and region (%)",
+       caption = source_note) +
+  theme_nfhs5(base_size = 10) +
+  theme(panel.grid = element_blank(), legend.position = "none")
+```
+
+<img src="images/marriage-season-heatmap-regions-1.png" alt="A heatmap shows the percentage of first marriages in each month for each region. Each cell shows its percentage as a number." width="100%" />
+
+## States: the calendar of marriage and of cohabitation
+
+
+
+
+``` r
+nfhs5_plot_month_heatmap(filter(state_months, event == "Married"), state,
+                         limits = shared_limits, palette = "diverging_spectral", reverse = TRUE,
+                         name = "% of the state's marriages") +
+  labs(title = "Month of first marriage",
+       subtitle = "The sum of each row is 100%.\nThe rows are in groups of states with almost the same monthly profile.",
+       caption = source_note)
+```
+
+<img src="images/marriage-season-heatmap-married-1.png" alt="A heatmap shows the percentage of first marriages in each month for each state. Each row is one state, and the sum of each row is 100%. The rows are in groups of states with almost the same monthly profile." width="100%" />
+
+
+``` r
+nfhs5_plot_month_heatmap(filter(state_months, event == "Started to live together"), state,
+                         limits = shared_limits, palette = "diverging_spectral", reverse = TRUE,
+                         name = "% of the state's first cohabitations") +
+  labs(title = "Month of first cohabitation",
+       subtitle = "The sum of each row is 100%.\nThe rows are in groups of states with almost the same monthly profile.",
+       caption = source_note)
+```
+
+<img src="images/marriage-season-heatmap-cohabited-1.png" alt="A heatmap shows the percentage of first cohabitations in each month for each state. Each row is one state, and the sum of each row is 100%. The rows are in groups of states with almost the same monthly profile." width="100%" />
+
+## Is November the marriage season?
+
+
+``` r
+design <- women |>
+  mutate(november = s308m == 11, may = s308m == 5) |>
+  nfhs5_svydesign()
+
+survey::svyciprop(~november, design, method = "logit")
+#>                   2.5%  97.5%
+#> november 0.0466 0.0457 0.0475
+survey::svyciprop(~may, design, method = "logit")
+#>            2.5% 97.5%
+#> may 0.228 0.226 0.229
+```
+
+
+``` r
+states <- filter(state_months, event == "Married")
+
+nov_rank <- states |>
+  filter(month == 11) |>
+  arrange(desc(pct)) |>
+  pull(state)
+
+states |>
+  mutate(state = factor(state, levels = nov_rank)) |>
+  nfhs5_plot_month_radar(month_labels = "initial", ring_labels = FALSE) +
+  facet_wrap(~state, ncol = 6, labeller = label_wrap_gen(22)) +
+  theme(strip.text = element_text(size = 7.5, face = "bold")) +
+  labs(
+    title = "November does not have the largest share of marriages in any state",
+    subtitle = "Share of first marriages by month (J = January, clockwise).\nThe states go from the highest November share to the lowest.\nRings at each 10%, largest ring 50%. Dashed ring: equal share (8.3%).",
+    caption = source_note
+  )
+```
+
+<img src="images/marriage-season-radar-states-1.png" alt="Small radar charts show the share of first marriages by month for each state. The states go from the highest November share to the lowest. November does not have the largest share of marriages in any state." width="100%" />
+
+### November marriages increase
+
+
+``` r
+trend <- women |>
+  mutate(cohort = 5 * floor(married_year / 5)) |>
+  filter(cohort >= 1985, cohort <= 2015) |>
+  nfhs5_month_share(s308c, by = "cohort", wt = v005) |>
+  filter(month %in% c(5, 11, 12)) |>
+  mutate(month_name = month.name[month])
+
+ggplot(trend, aes(cohort, pct, colour = month_name)) +
+  geom_hline(yintercept = 100 / 12, linetype = "22", colour = "grey45", linewidth = 0.4) +
+  annotate("text", x = 1985, y = 100 / 12, label = "equal share", vjust = -0.5, hjust = 0, size = 3, colour = "grey45") +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 1.6) +
+  geom_text(data = \(d) filter(d, cohort == max(cohort)),
+            aes(label = month_name, vjust = ifelse(month == 12, 1.3, -0.4)),
+            hjust = -0.15, size = 3.3, fontface = "bold") +
+  scale_colour_nfhs5(guide = "none") +
+  scale_x_continuous(breaks = seq(1985, 2015, 5), labels = \(x) paste0(x, "-", substr(x + 4, 3, 4)),
+                     expand = expansion(mult = c(0.03, 0.15))) +
+  scale_y_percent(limits = c(0, NA)) +
+  labs(x = "Year of first marriage", y = "Share of first marriages",
+       title = "The November share of marriages increases and the May share decreases",
+       caption = paste(source_note, "The data do not include marriages in 2020-21.")) +
+  theme_nfhs5(base_size = 10)
+```
+
+<img src="images/marriage-season-november-trend-1.png" alt="A line chart shows the share of first marriages in May, November and December by 5-year period of marriage, from 1985-89 to 2015-19. The May share decreases. The November and December shares increase, but they stay less than an equal share." width="100%" />
+
+## Gauna: the gap between marriage and cohabitation
+
+
+``` r
+women <- women |>
+  filter(gap >= 0) |>
+  mutate(gauna = as.integer(gap >= 6))
+
+women |>
+  filter(gap >= 1, gap <= 60) |>
+  count(gap, wt = v005 / 1e6) |>
+  mutate(share = 100 * n / sum(n), anniversary = gap %% 12 == 0) |>
+  ggplot(aes(gap, share, fill = anniversary)) +
+  geom_col(width = 0.8) +
+  annotate("text", x = c(12, 24, 36, 48, 60), y = 0, label = c("1 year", paste(2:5, "years")),
+           vjust = 1.6, size = 3, colour = "grey30") +
+  scale_fill_manual(values = c(`FALSE` = "grey70", `TRUE` = nfhs5_colours[["Mothers"]]), guide = "none") +
+  scale_x_continuous(breaks = seq(0, 60, 6)) +
+  scale_y_percent(expand = expansion(mult = c(0.08, 0.05))) +
+  coord_cartesian(clip = "off") +
+  labs(x = "Months from marriage to cohabitation", y = "Share of women with a 1-60 month gap",
+       title = "Gauna gaps of a full number of years are more frequent",
+       subtitle = "Color shows gaps of 12, 24, 36, 48 and 60 months",
+       caption = source_note) +
+  theme_nfhs5(base_size = 10)
+```
+
+<img src="images/marriage-season-gap-distribution-1.png" alt="A bar chart shows the gap in months between marriage and cohabitation, for gaps of 1 to 60 months. The largest bar is at 1 month. There are also high bars at 12, 24, 36, 48 and 60 months." width="100%" />
+
+### Where gauna continues
+
+
+``` r
+gauna_state <- update(subset(design, gap >= 0), gauna = as.integer(gap >= 6)) |>
+  nfhs5_svyby(~gauna, ~v024) |>
+  nfhs5_decode(con, v024, table = "individual")
+
+gauna_state |>
+  nfhs5_plot_ranked_bar(gauna) +
+  scale_y_percent(expand = expansion(mult = c(0, 0.05))) +
+  labs(y = "Women who started to live with their husband 6+ months after marriage",
+       title = "Gauna is most frequent in north and central India",
+       subtitle = "Bars: weighted share by state of residence. Lines: 95% confidence intervals.",
+       caption = source_note)
+```
+
+<img src="images/marriage-season-late-cohabitation-states-1.png" alt="A bar chart shows the share of women in each state who started to live with their husband 6 or more months after marriage. Bihar has the largest share, then Uttar Pradesh, Madhya Pradesh, Rajasthan and Gujarat. In most other states, the share is less than 3%." width="100%" />
+
+### Gauna follows child marriage
+
+
+``` r
+by_age <- women |>
+  filter(age_married >= 10, age_married <= 25, married_year >= 1990, married_year <= 2019) |>
+  mutate(decade = paste0(10 * floor(married_year / 10), "s")) |>
+  group_by(decade, age_married) |>
+  summarise(pct = 100 * weighted.mean(gauna, v005), n = n(), .groups = "drop") |>
+  filter(n >= 200)
+
+ggplot(by_age, aes(age_married, pct, colour = decade)) +
+  annotate("rect", xmin = -Inf, xmax = 17.5, ymin = -Inf, ymax = Inf, fill = "grey95") +
+  annotate("text", x = 13.5, y = Inf, label = "less than the legal age (18)", hjust = 0, vjust = 1.5, size = 3, colour = "grey40") +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 1.4) +
+  scale_colour_nfhs5() +
+  scale_x_continuous(breaks = seq(10, 25, 1)) +
+  scale_y_percent(limits = c(0, NA)) +
+  labs(x = "Age at first marriage (years)", y = "Cohabitation 6+ months after marriage", colour = "Decade of marriage",
+       title = "Gauna is more frequent after child marriage",
+       subtitle = "Share of women who started to live with their husband 6+ months after marriage,\nby age at marriage and decade of marriage",
+       caption = source_note) +
+  theme_nfhs5(base_size = 10) +
+  theme(legend.position = "top", legend.justification = "left")
+```
+
+<img src="images/marriage-season-late-cohabitation-age-1.png" alt="A line chart shows the share of gauna by age at first marriage, for marriages in the 1990s, 2000s and 2010s. The share decreases when the age at marriage increases. The share is largest for women with a first marriage at age 10 to 12." width="100%" />
+
+### When the bride moves
+
+
+``` r
+gauna_months <- nfhs5_month_share(filter(events, gap >= 6), cmc, by = "event", wt = v005) |>
+  mutate(event = sub("Started to live together", "Started to live together (gauna)", event))
+```
+
+
+``` r
+nfhs5_plot_month_radar(gauna_months, group = event) +
+  labs(
+    title = "For gauna, most marriages occur in spring.\nThe start of cohabitation is more equal across months.",
+    subtitle = "Women who started to live with their husband 6+ months after marriage.\nDashed ring: equal share (8.3%).",
+    caption = source_note
+  )
+```
+
+<img src="images/marriage-season-radar-late-cohabitation-1.png" alt="A radar chart compares the month of marriage and the month of cohabitation for women with gauna. Most of these marriages occur in April and May. The start of cohabitation is more equal across months, and more cohabitations occur from October to March." width="100%" />
+
+

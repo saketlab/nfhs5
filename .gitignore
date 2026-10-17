@@ -11,9 +11,6 @@ Thumbs.db
 .httr-oauth
 .Renviron
 
-src/*.o
-src/*.so
-src/*.dll
 *.tar.gz
 
 docs/
@@ -28,9 +25,6 @@ docs/
 *.DTA
 *.dta
 
-inst/testdata/*.parquet
-inst/testdata/*.duckdb
-
 *.swp
 *.swo
 *~
@@ -40,12 +34,21 @@ CLAUDE.md
 AGENTS.md
 GEMINI.md
 
-# Vignettes and dev scratch stay local
-vignettes/
+# Knitr output of the pre-knit vignettes; the committed *.Rmd + images/ are the website source
+vignettes/*.html
 dev/
+# cross-package/external-data analysis, out of scope for package vignettes
+analysis/
 *.Rcheck/
 PROMPT-*.md
 
 # Raw source PDFs and knitr output stay local
 figure/
 questionnaire_data/
+
+# Local copies of DHS/IIPS reports
+nfhs_readme/
+
+# Scratch output and local drafts
+Rplots.pdf
+/test

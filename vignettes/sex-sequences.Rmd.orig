@@ -1,0 +1,197 @@
+---
+title: "Sex of the Next Child"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Sex of the Next Child}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  fig.path = "images/sex-sequences-",
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 10,
+  fig.height = 5.5,
+  dpi = 150,
+  out.width = "100%"
+)
+```
+
+Is the last child more frequently a boy when the first children are girls?
+Two causes can make this occur. If parents stop after a boy, the last child
+is frequently a boy, but the sex of each birth does not change. If parents
+select the sex of the next child, the sex ratio of each birth after girls
+increases above the natural value. The natural value is approximately 105
+boys for each 100 girls. This vignette examines the two causes separately.
+
+```{r connect}
+library(nfhs5)
+library(dplyr)
+library(ggplot2)
+options(survey.lonely.psu = "adjust")
+
+con <- nfhs5_connect("~/data/nfhs5")
+```
+
+## Birth histories
+
+```{r data}
+srb_natural <- 105 # natural sex ratio at birth: boys for each 100 girls
+p_natural <- srb_natural / (100 + srb_natural)
+min_n <- 500 # smallest number of births in a cell that a figure shows
+
+# nfhs5_birth_history() removes mothers with twins or with a birth of unknown sex
+births <- nfhs5_birth_history(con) |>
+  select(caseid, bord, male, prior_boys, prior_girls, sequence, last, v005, v021, v022, v024, sdist, v602) |>
+  collect() |>
+  mutate(
+    # the woman or her partner is sterilized, or she wants no more children
+    complete = v602 %in% c(3, 4),
+    prior = case_when(
+      bord == 1 ~ NA_character_,
+      prior_boys == 0 ~ "Only girls",
+      prior_girls == 0 ~ "Only boys",
+      TRUE ~ "Girls and boys"
+    )
+  )
+
+prior_colours <- c("Only girls" = "#D55E00", "Girls and boys" = "grey45", "Only boys" = "#0072B2")
+```
+
+## Sex sequences in completed families
+
+```{r sequences, fig.height = 6, fig.alt = "Bar charts of observed divided by expected frequency for each sex sequence in completed families with 2, 3 and 4 children. Sequences that end with a boy after girls are above 1. Sequences with only girls are below 1."}
+seq_ratio <- births |>
+  filter(last, complete, bord %in% 2:4) |>
+  count(children = bord, sequence, wt = v005) |>
+  mutate(
+    observed = n / sum(n),
+    girls = nchar(gsub("M", "", sequence)),
+    expected = p_natural^(children - girls) * (1 - p_natural)^girls,
+    ratio = observed / expected,
+    last_child = if_else(endsWith(sequence, "M"), "Last child is a boy", "Last child is a girl"),
+    .by = children
+  ) |>
+  arrange(children, girls, sequence) |>
+  mutate(sequence = factor(sequence, levels = unique(sequence)))
+
+ggplot(seq_ratio, aes(sequence, ratio, fill = last_child)) +
+  geom_col(width = 0.7) +
+  geom_hline(yintercept = 1, linetype = "dashed", colour = "grey40") +
+  facet_grid(~children, scales = "free_x", space = "free_x",
+             labeller = labeller(children = function(x) paste(x, "children"))) +
+  scale_fill_manual(values = c("Last child is a boy" = "#0072B2", "Last child is a girl" = "#D55E00")) +
+  labs(x = "Sex of the children in birth order (M = boy, F = girl)",
+       y = "Observed / expected", fill = NULL,
+       title = "Families that end with a boy after girls are more frequent than expected.\nFamilies with only girls are less frequent than expected.",
+       subtitle = "Expected value: each birth is a boy with the natural probability (105 boys for each 100 girls).\nThe data include women age 15-49 who want no more children.",
+       caption = "Source: NFHS-5 (2019-21), weighted. The data do not include mothers with twins.") +
+  theme_nfhs5() +
+  theme(legend.position = "top", axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1))
+```
+
+## The next child and the last child
+
+```{r next-vs-last-data}
+next_last <- bind_rows(
+  "Each birth" = filter(births, bord >= 2),
+  "Last birth of a completed family" = filter(births, bord >= 2, last, complete),
+  .id = "births"
+) |>
+  filter(n() >= min_n, .by = c(births, bord, prior)) |>
+  nfhs5_svydesign() |>
+  nfhs5_svyby(~male, ~ births + bord + prior, scale = 1) |>
+  mutate(prior = factor(prior, levels = names(prior_colours)))
+```
+
+```{r next-vs-last, fig.height = 5.5, fig.alt = "Two line charts of the sex ratio by birth order and by the sex of the earlier children. For each birth, the sex ratio after only girls is 115 to 128. For the last birth of a completed family, the sex ratio is 250 to 330."}
+ggplot(next_last, aes(bord, nfhs5_sex_ratio(male), colour = prior)) +
+  geom_hline(yintercept = srb_natural, linetype = "dashed", colour = "grey40") +
+  geom_linerange(aes(ymin = nfhs5_sex_ratio(male_low), ymax = nfhs5_sex_ratio(male_high)), linewidth = 0.8) +
+  geom_line() +
+  geom_point(size = 2) +
+  facet_wrap(~births, scales = "free_y") +
+  scale_colour_manual(values = prior_colours) +
+  scale_x_continuous(breaks = 2:10) +
+  labs(x = "Birth order", y = "Boys for each 100 girls", colour = "Earlier children",
+       title = "After only girls, the next child is more frequently a boy (left).\nThe last child is a boy three times in four (right), because many parents stop after a boy.",
+       subtitle = "The dashed line shows the natural sex ratio at birth (105). The vertical lines show 95% confidence intervals.",
+       caption = paste0("Source: NFHS-5 (2019-21), weighted. The figure does not show cells with fewer than ", min_n, " births.")) +
+  theme_nfhs5() +
+  theme(legend.position = "top")
+```
+
+## Number of earlier girls
+
+```{r girls-heatmap, fig.height = 4.5, fig.alt = "Heat map of the sex ratio of each birth, by birth order and by the number of earlier girls. The sex ratio increases with the number of earlier girls."}
+by_girls <- births |>
+  filter(bord >= 2) |>
+  nfhs5_weighted_mean(p = male, by = c("bord", "prior_girls")) |>
+  filter(n >= min_n)
+
+ggplot(by_girls, aes(factor(prior_girls), factor(bord), fill = nfhs5_sex_ratio(p))) +
+  geom_tile(colour = "white", linewidth = 0.8) +
+  geom_text(aes(label = round(nfhs5_sex_ratio(p))), size = 3.5) +
+  scale_fill_nfhs5_diverging(midpoint = srb_natural, name = "Boys for each\n100 girls") +
+  labs(x = "Number of earlier girls", y = "Birth order",
+       title = "When a mother has more girls, her next child is more frequently a boy",
+       subtitle = "The tiles show the sex ratio of each birth. The natural value is 105.",
+       caption = paste0("Source: NFHS-5 (2019-21), weighted. The figure does not show cells with fewer than ", min_n, " births.")) +
+  theme_nfhs5()
+```
+
+## States
+
+```{r state-data}
+two_child <- births |>
+  filter(last, complete, bord == 2) |>
+  nfhs5_weighted_mean(FM = sequence == "FM", FF = sequence == "FF", by = "v024") |>
+  filter(n >= 200) |>
+  mutate(FM = FM / ((1 - p_natural) * p_natural), FF = FF / (1 - p_natural)^2) |>
+  tidyr::pivot_longer(c(FM, FF), names_to = "pattern", values_to = "ratio") |>
+  mutate(pattern = factor(pattern, c("FM", "FF"), c("Girl, then boy (FM)", "Two girls (FF)")))
+
+after_girl <- births |>
+  filter(bord == 2, prior == "Only girls") |>
+  nfhs5_weighted_mean(p = male, by = "v024") |>
+  filter(n >= 200) |>
+  mutate(srb_after_girl = nfhs5_sex_ratio(p))
+```
+
+```{r state-maps, fig.height = 5.5, fig.width = 11, message = FALSE, fig.alt = "Three maps of India by state. The left and center maps show observed divided by expected frequency for girl-then-boy and for two girls. The right map shows the sex ratio of the second birth after a first girl."}
+p_ratio <- nfhs5_plot_map(two_child, ratio, facet = pattern) +
+  scale_fill_nfhs5_diverging(midpoint = 1, name = "Observed /\nexpected", na.value = "grey90")
+p_srb <- nfhs5_plot_map(after_girl, srb_after_girl) +
+  scale_fill_nfhs5_diverging(midpoint = srb_natural, name = "Boys for each\n100 girls", na.value = "grey90") +
+  labs(title = "Second birth after a first girl")
+
+patchwork::wrap_plots(p_ratio, p_srb, nrow = 1, widths = c(2, 1)) +
+  patchwork::plot_annotation(
+    title = "Two girls (FF) is less frequent than expected in all states.\nGirl then boy (FM) is more frequent than expected in almost all states.",
+    subtitle = "The left and center maps show completed families with two children. The right map shows all second births after a first girl.",
+    caption = "Source: NFHS-5 (2019-21), weighted. States with fewer than 200 families or births are gray.",
+    theme = theme_nfhs5()
+  )
+```
+
+## Districts
+
+```{r district-map, fig.width = 8, fig.height = 9, message = FALSE, fig.alt = "Map of India by district. It shows the percentage of boys in the last birth of completed families where all earlier children are girls. The percentage is above 51% in almost all districts, and is highest in the northwest."}
+last_after_girls <- births |>
+  filter(last, complete, prior == "Only girls") |>
+  nfhs5_weighted_mean(pct_boys = male, by = c("v024", "sdist"), scale = 100) |>
+  filter(n >= 50)
+
+nfhs5_plot_map(last_after_girls, pct_boys, level = "district") +
+  scale_fill_nfhs5_diverging(midpoint = 100 * p_natural, limits = c(0, 100),
+                             name = "% boys", na.value = "grey90") +
+  labs(title = "In almost all districts, the last child after girls is more frequently a boy",
+       subtitle = "The map shows the last birth of completed families in which all earlier children are girls.\nThe natural value is 51%.",
+       caption = "Source: NFHS-5 (2019-21), weighted. Districts with fewer than 50 families are gray.")
+```
+
+```{r disconnect}
+nfhs5_disconnect(con)
+```

@@ -1,0 +1,371 @@
+---
+title: "nfhs5 for Stata Users"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{nfhs5 for Stata Users}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  fig.path = "images/for-stata-users-",
+  collapse = TRUE,
+  comment = "#>",
+  eval = TRUE
+)
+```
+
+Most DHS analysts learned the data in Stata. In Stata, the `svyset` and
+`svy:` commands control the survey design. This vignette shows the nfhs5
+equivalent of frequent Stata tasks, side by side.
+
+Two differences are important. You never `use` or `merge` a file: all
+NFHS-5 tables are available at the same time, and you get only the variables
+that you select. Also, you can search the variable and value labels of all
+tables from R.
+
+First, one syntax item: `|>` is the R pipe. `x |> f()` means `f(x)`. Thus
+you read a chain from top to bottom, in the sequence that it runs.
+
+---
+
+## Side by side: frequent tasks
+
+### Load data
+
+#### Stata
+
+```stata
+use "~/data/IAIR7EFL.DTA", clear
+```
+
+`use` loads the full file. To add the birth history, you must use `merge`.
+
+#### nfhs5
+
+```{r}
+library(nfhs5)
+options(survey.lonely.psu = "adjust") # NFHS-5 has single-PSU strata
+library(survey)
+library(ggplot2)
+con <- nfhs5_connect("~/data/nfhs5")
+```
+
+`nfhs5_table()` refers to a table but does not read it. `collect()` moves
+the selected rows and columns into R. Views such as `mother_birth` already
+connect women to their births. Thus a merge is not necessary.
+
+---
+
+### Find a variable
+
+#### Stata
+
+```stata
+lookfor anemia
+```
+
+`lookfor` searches only the labels of the loaded file.
+
+#### nfhs5
+
+```{r}
+nfhs5_find(con, "anemia")
+```
+
+`nfhs5_find()` searches all tables at the same time.
+
+---
+
+### Check value labels
+
+#### Stata
+
+```stata
+label list V457
+```
+
+You must load the file.
+
+#### nfhs5
+
+```{r}
+nfhs5_val_labels(con, "v457", table = "individual")
+```
+
+A loaded file is not necessary.
+
+---
+
+### Define the survey design
+
+NFHS-5 is a stratified two-stage cluster sample. Stata keeps the design
+with `svyset`. In R, you make a design object one time and give it to each
+estimation function.
+
+#### Stata
+
+```stata
+svyset v021 [pweight=v005], strata(v022) singleunit(centered)
+```
+
+#### nfhs5
+
+```{r, eval = FALSE}
+design <- nfhs5_svydesign(df) # df must contain v005, v021, v022
+```
+
+`nfhs5_svydesign()` uses `v021` as the PSU, `v022` as the stratum and
+`v005 / 1e6` as the weight, with PSUs nested in strata. This matches
+`svyset v021 [pw=wt], strata(v022)`.
+
+Each `nfhs5_domain()` result already includes `v005`, `v021`, and `v022`.
+
+---
+
+### Weighted prevalence
+
+Get these variables now, because the regression later adjusts for
+education, wealth, residence and age:
+
+```{r}
+nfhs5_find(con, "educational level")
+nfhs5_find(con, "wealth index")
+nfhs5_find(con, "type of place")
+```
+
+`v106` is education, `v190` is the wealth quintile and `v025` is urban or
+rural residence. `v012` is the current age of the respondent:
+
+```{r}
+nfhs5_var_label(con, "v012", table = "individual")
+```
+
+#### Stata
+
+```stata
+gen anemic = (v457 < 4) if v457 >= 1 & v457 <= 4
+svy: mean anemic
+```
+
+In Stata, `if v457 >= 1 & v457 <= 4` keeps untested women in the file as
+missing values. `filter()` removes them. Thus the row counts are different,
+but the survey estimates are the same.
+
+#### nfhs5
+
+```{r}
+anemia <- nfhs5_table(con, "individual") |>
+  dplyr::select(v024, v025, v106, v190, v457, v012, v005, v021, v022) |>
+  dplyr::filter(v457 %in% 1:4) |>
+  dplyr::collect() |>
+  dplyr::mutate(anemic = nfhs5_anemic(v457))
+
+design <- nfhs5_svydesign(anemia)
+svymean(~anemic, design)
+```
+
+---
+
+### Weighted prevalence by subgroup
+
+#### Stata
+
+```stata
+svy: mean anemic, over(v106)
+```
+
+#### nfhs5
+
+```{r}
+edu_prev <- svyby(~anemic, ~v106, design, svymean)
+edu_prev
+```
+
+Stata shows value labels automatically. In nfhs5, the codes and labels are
+in different locations. `nfhs5_decode()` adds a label column:
+
+```{r}
+nfhs5_decode(edu_prev, con, v106, table = "individual")
+```
+
+---
+
+### Survey-weighted logistic regression
+
+#### Stata
+
+```stata
+svy: logit anemic i.v106 i.v190 i.v025 v012
+```
+
+#### nfhs5
+
+```{r}
+fit <- svyglm(
+  anemic ~ factor(v106) + factor(v190) + factor(v025) + v012,
+  design = design,
+  family = quasibinomial()
+)
+summary(fit)
+```
+
+Use `family = quasibinomial()`. It gives the same coefficients as
+`binomial()` and prevents warnings about non-integer weights. The standard
+errors come from the survey design, as with `svy: logit`.
+
+---
+
+### Table 10.1: nutritional status of children under 5
+
+This example calculates a standard DHS table from the household member
+recode. `hc70` is the height-for-age z-score and `hc72` is the
+weight-for-height z-score. The two variables store 100 times the value, and
+codes of 9996 and more are missing values. `hv103` identifies children who slept in
+the household the night before.
+
+#### Stata
+
+```stata
+label define yesno 0 "No" 1 "Yes"
+gen wt = hv005 / 1000000
+
+// Severely stunted (HAZ < -3 SD)
+gen sev_stunt = 0 if hv103 == 1
+replace sev_stunt = . if hc70 >= 9996
+replace sev_stunt = 1 if hc70 < -300 & hv103 == 1
+label values sev_stunt yesno
+tab sev_stunt [iw=wt]
+
+// Stunted (HAZ < -2 SD)
+gen stunt = 0 if hv103 == 1
+replace stunt = . if hc70 >= 9996
+replace stunt = 1 if hc70 < -200 & hv103 == 1
+label values stunt yesno
+tab stunt [iw=wt]
+
+// Mean HAZ
+gen haz = hc70 / 100 if hc70 < 996
+summarize haz if hv103 == 1 [iw=wt]
+
+// Severely wasted (WHZ < -3 SD)
+gen sev_wast = 0 if hv103 == 1
+replace sev_wast = . if hc72 >= 9996
+replace sev_wast = 1 if hc72 < -300 & hv103 == 1
+label values sev_wast yesno
+tab sev_wast [iw=wt]
+
+// Wasted (WHZ < -2 SD)
+gen wast = 0 if hv103 == 1
+replace wast = . if hc72 >= 9996
+replace wast = 1 if hc72 < -200 & hv103 == 1
+label values wast yesno
+tab wast [iw=wt]
+```
+
+#### nfhs5
+
+```{r nutrition-hh}
+nut_hh <- nfhs5_table(con, "household_member") |>
+  dplyr::select(hv103, hc70, hc72, hv005, hv021, hv022) |>
+  dplyr::filter(hv103 == 1) |>
+  dplyr::collect() |>
+  dplyr::mutate(
+    sev_stunt = nfhs5_zscore_below(hc70, cutoff = -3),
+    stunt     = nfhs5_zscore_below(hc70, cutoff = -2),
+    haz       = nfhs5_zscore(hc70),
+    sev_wast  = nfhs5_zscore_below(hc72, cutoff = -3),
+    wast      = nfhs5_zscore_below(hc72, cutoff = -2)
+  )
+
+# nfhs5_svydesign() finds the hv005/hv021/hv022 columns of the household
+# member recode automatically. The individual recode uses v005/v021/v022.
+design_hh <- nfhs5_svydesign(nut_hh)
+
+survey::svymean(~ sev_stunt + stunt + sev_wast + wast + haz, design_hh, na.rm = TRUE)
+```
+
+The Stata `gen` / `replace` steps become one call to `nfhs5_zscore_below()`.
+This function also sets the flagged codes to missing. The weighted
+`tab [iw=wt]` gives correct percentages, but it does not use the clusters.
+`svymean()` on the design gives the same percentages with correct standard
+errors. The
+household member recode keeps its design variables as `hv005`, `hv021` and
+`hv022`. `nfhs5_svydesign()` finds them automatically.
+
+---
+
+## Functions with no Stata equivalent
+
+### State estimates in one call
+
+`nfhs5_svyby()` returns survey-weighted estimates for each state with
+standard errors and 95% confidence intervals:
+
+```{r}
+anemia_design <- nfhs5_domain(con, "anemia", decode = FALSE) |>
+  dplyr::filter(v457 %in% 1:4) |>
+  dplyr::collect() |>
+  dplyr::mutate(anemic = nfhs5_anemic(v457)) |>
+  nfhs5_svydesign()
+
+anemia_state <- nfhs5_svyby(anemia_design, ~anemic, ~v024)
+```
+
+### District maps
+
+`nfhs5_plot_map()` draws a state or district map of an estimate. It uses
+boundaries that already match the NFHS-5 state and district codes.
+
+```{r anemia-map, fig.alt = "Map of India that shows the weighted percentage of anemic women age 15-49 in each state."}
+nfhs5_plot_map(anemia_state, anemic, name = "% anemic")
+```
+
+### Sex sequences of children
+
+A study of son preference examines the sequence of boys and girls in the
+birth history of each woman. `nfhs5_birth_sequences()` makes these sequences
+for all mothers in one call.
+
+```{r}
+seqs <- nfhs5_birth_sequences(con, by = "state")
+
+# Share of two-child families with two daughters, in each state
+seqs |>
+  dplyr::filter(parity == 2, sequence == "FF") |>
+  dplyr::arrange(dplyr::desc(pct))
+```
+
+---
+
+## First steps
+
+If you are new to R:
+
+1. Install R from [r-project.org](https://www.r-project.org/) and RStudio from [posit.co](https://posit.co).
+2. Install the package:
+   ```{r, eval = FALSE}
+install.packages("nfhs5")
+   ```
+3. Download the NFHS-5 DTA files with your DHS Program account, and build
+   the Parquet files one time (refer to `vignette("data-preparation")`):
+   ```{r, eval = FALSE}
+library(nfhs5)
+nfhs5_download("~/data/nfhs5_dta")
+nfhs5_build(dta_root = "~/data/nfhs5_dta", output_dir = "~/data/nfhs5")
+   ```
+4. Connect and run your first query:
+   ```{r, eval = FALSE}
+con <- nfhs5_connect("~/data/nfhs5")
+nfhs5_find(con, "anemia") # find variables
+nfhs5_domain(con, "anemia", decode = TRUE) # get the anemia domain with decoded labels
+   ```
+
+For survey-weighted analysis, refer to `vignette("regression")`. For
+district maps, refer to the
+[anemia article](https://nfhs5.saketlab.org/articles/anemia.html).
+
+```{r disconnect}
+nfhs5_disconnect(con)
+```

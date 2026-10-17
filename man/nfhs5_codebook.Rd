@@ -16,31 +16,31 @@ nfhs5_codebook(
 
 \item{table}{Table name, or \code{NULL} for all tables.}
 
-\item{browse}{Open the result in the RStudio viewer (\code{DT::datatable()}) or
-fall back to \code{utils::View()}. Default \code{TRUE} in interactive sessions.}
+\item{browse}{Open the result in the RStudio viewer (\code{DT::datatable()}). If
+DT is not installed, the function uses \code{utils::View()}. Default \code{TRUE} in interactive
+sessions.}
 
-\item{include_empty}{Include DHS recode slots India did not field
-(labels beginning \verb{na - }, which are 100\% missing). Default \code{FALSE}.}
+\item{include_empty}{Include the DHS recode slots that India did not field
+(labels that start with \verb{na - }, which are 100\% missing). Default \code{FALSE}.}
 }
 \value{
 Tibble with columns \code{table}, \code{variable}, \code{variable_label},
-\code{n_values}, \code{value_labels}. \code{value_labels} is a semicolon-separated string
-(\code{"1=Urban; 2=Rural"}); empty for continuous or CMC variables.
+\code{n_values}, \code{value_labels}. \code{value_labels} is a string with semicolons
+between the items (\code{"1=Urban; 2=Rural"}). It is empty for continuous or
+CMC variables.
 }
 \description{
-Returns one row per variable with its label and value labels collapsed into a
-readable string. Use \code{table} to restrict to one table; omit for all tables.
+Returns one row for each variable, with its label and its value labels in
+one readable string. Use \code{table} to get one table. Omit it to get all tables.
 }
 \examples{
-\dontrun{
-# All variables, interactive viewer
-nfhs5_codebook(con)
-
-# One table, returned as a tibble
+\dontshow{if (!is.null(getOption("nfhs5.data_dir"))) withAutoprint(\{ # examplesIf}
+con <- nfhs5_connect()
 nfhs5_codebook(con, table = "individual", browse = FALSE)
 
-# Search within the result
+# Search in the result
 nfhs5_codebook(con, browse = FALSE) |>
   dplyr::filter(grepl("anemia", variable_label, ignore.case = TRUE))
-}
+nfhs5_disconnect(con)
+\dontshow{\}) # examplesIf}
 }

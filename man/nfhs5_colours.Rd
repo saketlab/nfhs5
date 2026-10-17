@@ -2,7 +2,7 @@
 % Please edit documentation in R/theme.R
 \name{nfhs5_colours}
 \alias{nfhs5_colours}
-\title{Colorblind-safe named colours for NFHS-5 plots}
+\title{Colorblind-safe named colors for NFHS-5 plots}
 \format{
 A named character vector.
 }
@@ -10,12 +10,12 @@ A named character vector.
 nfhs5_colours
 }
 \value{
-A named character vector of hex colour codes.
+A named character vector of hex color codes.
 }
 \description{
-A named character vector drawn from the Wong (2011) colorblind-safe palette.
-Names cover the demographic groups and socioeconomic categories that appear
-most often in NFHS-5 analyses.
+A named character vector from the Wong (2011) colorblind-safe palette.
+The names are the demographic groups and socioeconomic categories that
+occur most frequently in NFHS-5 analyses.
 }
 \details{
 Use with \code{ggplot2::scale_colour_manual(values = nfhs5_colours[...])} or

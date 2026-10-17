@@ -13,7 +13,5 @@ Character vector of domain names.
 List available research domains
 }
 \examples{
-\dontrun{
 nfhs5_domains()
-}
 }

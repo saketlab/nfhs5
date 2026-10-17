@@ -1,9 +1,60 @@
-#' Attach NFHS-5 geometry to a summarised data frame
+# cache for each session. With it, the package downloads each remote GeoJSON only one time.
+.nfhs5_geo_cache <- new.env(parent = emptyenv())
+
+.nfhs5_read_geo <- function(path) {
+  cached <- .nfhs5_geo_cache[[path]]
+  if (!is.null(cached)) {
+    return(cached)
+  }
+  geo <- sf::st_read(path, quiet = TRUE)
+  .nfhs5_geo_cache[[path]] <- geo
+  geo
+}
+
+
+# NFHS-5 shdist codes for the second of each same-named district pair
+.NFHS5_SDIST_FIX <- c(
+  "Uttar Pradesh|Hamirpur" = 168L, "Chhattisgarh|Bilaspur" = 827L,
+  "Uttar Pradesh|Pratapgarh" = 173L, "Chhattisgarh|Balrampur" = 824L,
+  "Maharashtra|Aurangabad" = 515L, "Maharashtra|Raigarh" = 520L,
+  "Karnataka|Bijapur" = 557L
+)
+
+.warn_if_dup <- function(x, message) {
+  if (anyDuplicated(x)) cli::cli_warn(message)
+}
+
+.nfhs5_geo_paths <- function(bharatviz_dir = NULL) {
+  bharatviz_dir <- bharatviz_dir %||% getOption("nfhs5.bharatviz_dir")
+  files <- c(state = "India_NFHS5_states_simplified.geojson", district = "India_NFHS5_districts_simplified.geojson")
+  local <- !is.null(bharatviz_dir)
+  dir <- if (local) file.path(normalizePath(bharatviz_dir, mustWork = TRUE), "public") else "https://geo.bharatviz.org/geojsons/districts"
+  paths <- stats::setNames(as.list(file.path(dir, files)), names(files))
+  missing <- if (local) Filter(Negate(file.exists), paths)
+  if (length(missing)) {
+    cli::cli_abort(c(
+      "x" = "GeoJSON not found: {.path {missing[[1]]}}",
+      "i" = "Make sure that {.arg bharatviz_dir} is the path of a bharatviz clone with a {.file public/} directory."
+    ), call = rlang::caller_env())
+  }
+  paths
+}
+
+
+# state boundaries with v024 as the key, from the canonical state names
+.nfhs5_state_geo <- function(path) {
+  geo <- .nfhs5_read_geo(path)
+  geo$v024 <- .NFHS5_STATES$code[match(nfhs5_state_label(geo$state_name), .NFHS5_STATES$name)]
+  geo
+}
+
+
+#' Attach NFHS-5 geometry to a summarized data frame
 #'
 #' Joins state or district boundaries from the
-#' [bharatviz](https://bharatviz.org) GeoJSON files to a data frame produced
-#' by `nfhs5_by_state()` or `nfhs5_by_district()`. Returns an `sf` object
-#' ready for `ggplot2::geom_sf()` or `tmap`.
+#' [bharatviz](https://bharatviz.org) GeoJSON files to a data frame from
+#' `nfhs5_by_state()` or `nfhs5_by_district()`. Gives an `sf` object for
+#' `ggplot2::geom_sf()` or `tmap`.
 #'
 #' ## Join keys
 #'
@@ -14,130 +65,92 @@
 #'
 #' ## Geometry source
 #'
-#' By default the function fetches pre-simplified GeoJSON files from
-#' `https://bharatviz.org/`:
+#' By default, the function downloads pre-simplified GeoJSON files from
+#' `https://geo.bharatviz.org/geojsons/districts/`:
 #' * `India_NFHS5_states_simplified.geojson`
 #' * `India_NFHS5_districts_simplified.geojson`
 #'
-#' Pass `bharatviz_dir` (or set `options(nfhs5.bharatviz_dir = ...)`) to load
-#' from a local bharatviz clone instead. Useful for offline use or to pin a
-#' specific version.
+#' To use a local bharatviz clone, give `bharatviz_dir` (or set
+#' `options(nfhs5.bharatviz_dir = ...)`). Use this to work offline or to use
+#' one specific version.
+#'
+#' In an MCP client, connect to the MCP server of bharatviz
+#' (`https://bharatviz.saketlab.org/api/mcp`, refer to its `.well-known/mcp.json`)
+#' for boundaries and maps. Use it together with the nfhs5 MCP server
+#' (`vignette("using-mcp")`). The aggregate responses of nfhs5 contain no geometry.
 #'
 #' @param df Data frame with a `v024` column (state) or `sdist` column
-#'   (district). Typically the result of a `collect()` + `nfhs5_by_state()` or
+#'   (district). Usually the result of a `collect()` + `nfhs5_by_state()` or
 #'   `nfhs5_by_district()` pipeline.
 #' @param level `"state"` or `"district"`.
 #' @param bharatviz_dir Optional path to the root of a local bharatviz clone.
-#'   Falls back to `getOption("nfhs5.bharatviz_dir")`, then to fetching from
-#'   `https://bharatviz.org/`.
+#'   If `NULL`, the function uses `getOption("nfhs5.bharatviz_dir")`, then
+#'   downloads from `https://geo.bharatviz.org/`.
 #'
-#' @return An `sf` data frame: one row per geographic unit, geometry column
-#'   attached, columns from `df` added. Units without a match in `df` have `NA`
-#'   for the data columns (so every map feature is drawn).
+#' @return An `sf` data frame with one row for each geographic unit, a
+#'   geometry column, and the columns from `df`. Units that are not in `df`
+#'   have `NA` in the data columns. Thus, the map shows all features.
 #' @export
 #'
-#' @examples
-#' \dontrun{
-#' con <- nfhs5_connect("~/data/nfhs5")
-#'
-#' # State map of stunting prevalence (GeoJSON fetched from bharatviz.org)
+#' @examplesIf !is.null(getOption("nfhs5.data_dir")) && requireNamespace("sf", quietly = TRUE)
+#' con <- nfhs5_connect()
+#' # State map of stunting prevalence (GeoJSON from geo.bharatviz.org)
 #' pct_stunted <- nfhs5_domain(con, "nutrition", decode = FALSE) |>
 #'   nfhs5_by_state() |>
-#'   dplyr::summarise(pct_stunted = mean(hw5 < -200L, na.rm = TRUE) * 100) |>
+#'   dplyr::summarise(pct_stunted = mean(as.integer(hw70 < -200L), na.rm = TRUE) * 100) |>
 #'   dplyr::collect()
 #'
 #' map_sf <- nfhs5_attach_geometry(pct_stunted, level = "state")
-#'
 #' ggplot2::ggplot(map_sf, ggplot2::aes(fill = pct_stunted)) +
 #'   ggplot2::geom_sf(colour = "white", linewidth = 0.3) +
-#'   ggplot2::scale_fill_distiller(palette = "YlOrRd", direction = 1) +
-#'   theme_nfhs5()
-#'
-#' # District map
-#' edu_dist <- nfhs5_domain(con, "education", decode = FALSE) |>
-#'   nfhs5_by_district() |>
-#'   dplyr::summarise(mean_schooling = mean(v133, na.rm = TRUE)) |>
-#'   dplyr::collect()
-#'
-#' map_sf <- nfhs5_attach_geometry(edu_dist, level = "district")
-#' }
+#'   scale_fill_nfhs5_c("sequential_warm") +
+#'   theme_nfhs5_map()
+#' nfhs5_disconnect(con)
 nfhs5_attach_geometry <- function(df, level = c("state", "district"),
                                   bharatviz_dir = NULL) {
-  if (!requireNamespace("sf", quietly = TRUE)) {
-    cli::cli_abort(c(
-      "x" = "Package {.pkg sf} is required for geometry attachment.",
-      "i" = "Install it with {.code install.packages(\"sf\")}."
-    ))
-  }
+  rlang::check_installed("sf", "to attach geometry.")
 
   level <- match.arg(level)
 
-  if (is.null(bharatviz_dir)) {
-    bharatviz_dir <- getOption("nfhs5.bharatviz_dir")
-  }
-
-  if (!is.null(bharatviz_dir)) {
-    bharatviz_dir <- normalizePath(bharatviz_dir, mustWork = TRUE)
-    public_dir <- file.path(bharatviz_dir, "public")
-    dist_geo_path <- file.path(public_dir, "India_NFHS5_districts_simplified.geojson")
-    state_geo_path <- file.path(public_dir, "India_NFHS5_states_simplified.geojson")
-    for (p in c(dist_geo_path, state_geo_path)) {
-      if (!file.exists(p)) {
-        cli::cli_abort(c(
-          "x" = "GeoJSON not found: {.path {p}}",
-          "i" = "Ensure {.arg bharatviz_dir} points to a bharatviz clone with a {.file public/} directory."
-        ))
-      }
-    }
-  } else {
-    base <- "https://bharatviz.org"
-    dist_geo_path <- file.path(base, "India_NFHS5_districts_simplified.geojson")
-    state_geo_path <- file.path(base, "India_NFHS5_states_simplified.geojson")
-  }
+  paths <- .nfhs5_geo_paths(bharatviz_dir)
 
   if (level == "state") {
     if (!"v024" %in% names(df)) {
       cli::cli_abort(c(
-        "x" = "Column {.code v024} not found in {.arg df}.",
-        "i" = "State-level geometry requires a numeric {.code v024} column.",
+        "x" = "Column {.code v024} is not in {.arg df}.",
+        "i" = "For state-level geometry, {.arg df} must have a numeric {.code v024} column.",
         "i" = "Use {.code nfhs5_by_state()} before {.fn dplyr::summarise}."
       ))
     }
 
-    # Drop geometry first; only two attribute columns needed from 711 features.
-    dist_attrs <- sf::st_drop_geometry(sf::st_read(dist_geo_path, quiet = TRUE))
-    code_map <- unique(data.frame(
-      v024       = dist_attrs$OTHREGCO,
-      state_join = tolower(dist_attrs$OTHREGNA)
-    ))
-
-    state_geo <- sf::st_read(state_geo_path, quiet = TRUE)
-    state_geo$state_join <- tolower(state_geo$state_name)
-
-    state_geo <- dplyr::left_join(state_geo, code_map, by = "state_join")
-    state_geo <- dplyr::select(state_geo, -state_join)
-
+    state_geo <- .nfhs5_state_geo(paths$state)
+    .warn_if_dup(df$v024, "{.arg df} has more than one row for a {.code v024}. Expected: one row for each state.")
     result <- dplyr::left_join(state_geo, df, by = "v024")
   } else {
     if (!"sdist" %in% names(df)) {
       cli::cli_abort(c(
-        "x" = "Column {.code sdist} not found in {.arg df}.",
-        "i" = "District-level geometry requires an {.code sdist} column.",
+        "x" = "Column {.code sdist} is not in {.arg df}.",
+        "i" = "For district-level geometry, {.arg df} must have an {.code sdist} column.",
         "i" = "Use {.code nfhs5_by_district()} before {.fn dplyr::summarise}."
       ))
     }
 
-    dist_geo <- sf::st_read(dist_geo_path, quiet = TRUE)
+    dist_geo <- .nfhs5_read_geo(paths$district)
     dist_geo$sdist <- as.integer(dist_geo$REGCODE)
+    # the GeoJSON gives one REGCODE to districts with the same name in two states
+    fix <- .NFHS5_SDIST_FIX[paste(dist_geo$state_name, dist_geo$district_name, sep = "|")]
+    dist_geo$sdist[!is.na(fix)] <- fix[!is.na(fix)]
     dist_geo <- dist_geo[, c("state_name", "district_name", "sdist", "geometry")]
 
+    .warn_if_dup(dist_geo$sdist, "More than one district feature has the same {.code sdist}. The join can make duplicate rows.")
+    .warn_if_dup(df$sdist, "{.arg df} has more than one row for an {.code sdist}. Expected: one row for each district.")
     result <- dplyr::left_join(dist_geo, df, by = "sdist")
   }
 
   join_key <- if (level == "state") "v024" else "sdist"
-  n_matched <- sum(result[[join_key]] %in% df[[join_key]])
+  n_matched <- length(intersect(unique(df[[join_key]]), unique(result[[join_key]])))
   cli::cli_alert_success(
-    "Geometry attached: {nrow(result)} {level} feature(s), {n_matched} matched to data."
+    "Attached geometry: {nrow(result)} {level} feature(s). {n_matched} distinct {.code {join_key}} value(s) have data."
   )
 
   result

@@ -1,34 +1,33 @@
 #' Build a codebook tibble
 #'
-#' Returns one row per variable with its label and value labels collapsed into a
-#' readable string. Use `table` to restrict to one table; omit for all tables.
+#' Returns one row for each variable, with its label and its value labels in
+#' one readable string. Use `table` to get one table. Omit it to get all tables.
 #'
 #' @param con Connection from [nfhs5_connect()].
 #' @param table Table name, or `NULL` for all tables.
-#' @param browse Open the result in the RStudio viewer (`DT::datatable()`) or
-#'   fall back to `utils::View()`. Default `TRUE` in interactive sessions.
-#' @param include_empty Include DHS recode slots India did not field
-#'   (labels beginning `na - `, which are 100% missing). Default `FALSE`.
+#' @param browse Open the result in the RStudio viewer (`DT::datatable()`). If
+#'   DT is not installed, the function uses `utils::View()`. Default `TRUE` in interactive
+#'   sessions.
+#' @param include_empty Include the DHS recode slots that India did not field
+#'   (labels that start with `na - `, which are 100% missing). Default `FALSE`.
 #'
 #' @return Tibble with columns `table`, `variable`, `variable_label`,
-#'   `n_values`, `value_labels`. `value_labels` is a semicolon-separated string
-#'   (`"1=Urban; 2=Rural"`); empty for continuous or CMC variables.
+#'   `n_values`, `value_labels`. `value_labels` is a string with semicolons
+#'   between the items (`"1=Urban; 2=Rural"`). It is empty for continuous or
+#'   CMC variables.
 #' @export
 #'
-#' @examples
-#' \dontrun{
-#' # All variables, interactive viewer
-#' nfhs5_codebook(con)
-#'
-#' # One table, returned as a tibble
+#' @examplesIf !is.null(getOption("nfhs5.data_dir"))
+#' con <- nfhs5_connect()
 #' nfhs5_codebook(con, table = "individual", browse = FALSE)
 #'
-#' # Search within the result
+#' # Search in the result
 #' nfhs5_codebook(con, browse = FALSE) |>
 #'   dplyr::filter(grepl("anemia", variable_label, ignore.case = TRUE))
-#' }
+#' nfhs5_disconnect(con)
 nfhs5_codebook <- function(con, table = NULL, browse = interactive(),
                            include_empty = FALSE) {
+  table <- .check_table_arg(table)
   inner_filter <- if (!is.null(table)) "WHERE table_name = ?" else ""
   outer_filter <- if (!is.null(table)) "WHERE v.table_name = ?" else ""
   if (!include_empty) {
@@ -46,13 +45,17 @@ nfhs5_codebook <- function(con, table = NULL, browse = interactive(),
       v.variable_label,
       COALESCE(agg.n_values, 0) AS n_values,
       COALESCE(agg.value_labels, '') AS value_labels
-    FROM labels.meta_variable_labels v
+    FROM meta_variable_labels v
     LEFT JOIN (
       SELECT table_name, variable,
              COUNT(*) AS n_values,
-             STRING_AGG(CAST(value AS INTEGER) || '=' || label, '; '
-                        ORDER BY value) AS value_labels
-      FROM labels.meta_value_labels
+             STRING_AGG(
+               (CASE WHEN value = FLOOR(value)
+                     THEN CAST(CAST(value AS BIGINT) AS VARCHAR)
+                     ELSE CAST(value AS VARCHAR) END) || '=' || label,
+               '; ' ORDER BY value
+             ) AS value_labels
+      FROM meta_value_labels
       %s
       GROUP BY table_name, variable
     ) agg ON v.table_name = agg.table_name AND v.variable = agg.variable
@@ -60,7 +63,7 @@ nfhs5_codebook <- function(con, table = NULL, browse = interactive(),
     ORDER BY v.table_name, v.variable
   ", inner_filter, outer_filter)
 
-  cb <- tibble::as_tibble(DBI::dbGetQuery(con, q, params = params))
+  cb <- tibble::as_tibble(.labels_query(con, q, params))
 
   if (browse) {
     .browse_codebook(cb)
@@ -86,28 +89,37 @@ nfhs5_codebook <- function(con, table = NULL, browse = interactive(),
 }
 
 
+.html_escape <- function(x) {
+  x <- gsub("&", "&amp;", x, fixed = TRUE)
+  x <- gsub("<", "&lt;", x, fixed = TRUE)
+  x <- gsub(">", "&gt;", x, fixed = TRUE)
+  x <- gsub("\"", "&quot;", x, fixed = TRUE)
+  x <- gsub("'", "&#39;", x, fixed = TRUE)
+  x
+}
+
+
 #' Write an HTML codebook file
 #'
-#' Renders the codebook to a self-contained HTML file, grouped by table, with
-#' one section per variable showing its label and value labels.
+#' Writes the codebook to a self-contained HTML file. The file has one group
+#' for each table, and one section for each variable with its label and value
+#' labels.
 #'
 #' @param con Connection from [nfhs5_connect()].
-#' @param file Output path. Default `"nfhs5_codebook.html"` in the working
-#'   directory.
+#' @param file Output path. Default: a file in [tempdir()].
 #' @param table Table name to include, or `NULL` for all tables.
-#' @param open Open the file in the default browser after writing. Default
-#'   `TRUE` in interactive sessions.
+#' @param open Open the file in the default browser after the function writes
+#'   it. Default `TRUE` in interactive sessions.
 #'
-#' @return `file` invisibly.
+#' @return `file`, invisibly.
 #' @export
 #'
-#' @examples
-#' \dontrun{
-#' nfhs5_render_codebook(con, "~/nfhs5_codebook.html")
-#' nfhs5_render_codebook(con, table = "individual")
-#' }
+#' @examplesIf !is.null(getOption("nfhs5.data_dir"))
+#' con <- nfhs5_connect()
+#' nfhs5_render_codebook(con, tempfile(fileext = ".html"), table = "individual", open = FALSE)
+#' nfhs5_disconnect(con)
 nfhs5_render_codebook <- function(con,
-                                  file = "nfhs5_codebook.html",
+                                  file = tempfile("nfhs5_codebook", fileext = ".html"),
                                   table = NULL,
                                   open = interactive()) {
   cb <- nfhs5_codebook(con, table = table, browse = FALSE)
@@ -130,7 +142,7 @@ nfhs5_render_codebook <- function(con,
     "</head><body>",
     paste0("<h1>NFHS-5 Codebook</h1>"),
     paste0(
-      "<p>", nrow(cb), " variables across ",
+      "<p>", nrow(cb), " variables in ",
       length(unique(cb$table)), " tables.</p>"
     )
   )
@@ -140,7 +152,7 @@ nfhs5_render_codebook <- function(con,
 
     val_cells <- vapply(rows$value_labels, function(vl) {
       if (nchar(vl) > 0) {
-        items <- strsplit(vl, "; ")[[1]]
+        items <- .html_escape(strsplit(vl, "; ")[[1]])
         paste0(
           "<ul style='margin:0;padding-left:1.2em'>",
           paste0("<li>", items, "</li>", collapse = ""),
@@ -153,12 +165,12 @@ nfhs5_render_codebook <- function(con,
 
     row_html <- sprintf(
       "<tr><td class='var'>%s</td><td>%s</td><td>%s</td></tr>",
-      rows$variable, rows$variable_label, val_cells
+      .html_escape(rows$variable), .html_escape(rows$variable_label), val_cells
     )
 
     lines <- c(
       lines,
-      paste0("<h2>", tbl, "</h2>"),
+      paste0("<h2>", .html_escape(tbl), "</h2>"),
       "<table><tr><th>Variable</th><th>Label</th><th>Values</th></tr>",
       row_html,
       "</table>"
@@ -167,7 +179,7 @@ nfhs5_render_codebook <- function(con,
 
   lines <- c(lines, "</body></html>")
   writeLines(lines, file)
-  cli::cli_alert_success("Codebook written to {.path {normalizePath(file)}}")
+  cli::cli_alert_success("Wrote the codebook to {.path {normalizePath(file)}}")
 
   if (open) utils::browseURL(file)
   invisible(file)
@@ -175,12 +187,20 @@ nfhs5_render_codebook <- function(con,
 
 
 .nfhs5_var_topic <- function(variable, table) {
-  num <- suppressWarnings(as.integer(gsub("[^0-9]", "", variable)))
+  # Remove the repeat-instance suffix (b6_01 -> b6)
+  base_var <- sub("_[0-9]+$", "", variable)
+  # The number-range scheme applies only to v-prefixed variables
+  is_v <- grepl("^v[0-9]", base_var)
+  num <- suppressWarnings(as.integer(gsub("[^0-9]", "", base_var)))
   dplyr::case_when(
-    table %in% c("births", "birth") ~ "Birth record",
+    table == "births" ~ "Birth record",
     startsWith(variable, "hw") ~ "Child anthropometry",
     grepl("^s[0-9]", variable) ~ "State-specific module",
     startsWith(variable, "ml") ~ "Malaria",
+    grepl("^b[0-9]", base_var) ~ "Reproductive history",
+    grepl("^m[0-9]", base_var) ~ "Maternal and child health",
+    grepl("^h[0-9]", base_var) ~ "Maternal and child health",
+    !is_v ~ "Other",
     is.na(num) | num < 100 ~ "Survey administration",
     num < 200 ~ "Respondent background",
     num < 300 ~ "Reproductive history",
@@ -200,10 +220,10 @@ nfhs5_render_codebook <- function(con,
 
 #' Variable manifest: all indicators, ready for embedding
 #'
-#' Returns one row per variable with its label and questionnaire section topic.
-#' Use this as the input to a text-embedding and dimensionality-reduction
-#' pipeline. The `topic` column lets you colour an embedding plot by section
-#' without needing to cluster first.
+#' Returns one row for each variable, with its label and the topic of its
+#' questionnaire section. Use it as the input to a pipeline for text embedding
+#' and dimensionality reduction. With the `topic` column, you can give each
+#' section a color in an embedding plot. It is not necessary to cluster first.
 #'
 #' ## Embedding workflow
 #'
@@ -215,7 +235,7 @@ nfhs5_render_codebook <- function(con,
 #'
 #' manifest <- nfhs5_var_manifest(con, table = "individual")
 #'
-#' # Compute text embeddings
+#' # Calculate text embeddings
 #' # With {rollama} (local Ollama):
 #' # emb_mat <- rollama::embed_text(manifest$variable_label)
 #' #
@@ -228,7 +248,7 @@ nfhs5_render_codebook <- function(con,
 #' # 2-D layout
 #' coords <- umap(emb_mat, n_neighbors = 15, min_dist = 0.1)
 #'
-#' # Plot coloured by questionnaire section
+#' # Plot with one color for each questionnaire section
 #' manifest |>
 #'   dplyr::mutate(x = coords[, 1], y = coords[, 2]) |>
 #'   ggplot(aes(x, y, colour = topic, label = variable)) +
@@ -237,37 +257,33 @@ nfhs5_render_codebook <- function(con,
 #'   theme_nfhs5() +
 #'   labs(title = "NFHS-5 variables by questionnaire section", colour = "section")
 #'
-#' # Inspect one section
+#' # Examine one section
 #' manifest |>
 #'   dplyr::filter(topic == "Reproductive history") |>
 #'   dplyr::pull(variable_label)
 #' ```
 #'
 #' @param con Connection from [nfhs5_connect()].
-#' @param table Table name to restrict to, or `NULL` for all tables.
-#' @param include_empty Include DHS recode slots India did not field
-#'   (labels beginning `na - `, which are 100% missing). Default `FALSE`.
+#' @param table Table name to use, or `NULL` for all tables.
+#' @param include_empty Include the DHS recode slots that India did not field
+#'   (labels that start with `na - `, which are 100% missing). Default `FALSE`.
 #'
 #' @return Tibble with columns `table_name`, `variable`, `variable_label`,
-#'   `topic`. `topic` labels come from the NFHS-5 Women's Questionnaire
-#'   section headings (verified from the questionnaire PDF). Marriage variables
-#'   appear under "Marriage and cohabitation" even though they map to the 5xx
-#'   variable range; this is the DHS standard recode convention.
+#'   `topic`, `populated`. The `topic` labels are the section headings of the
+#'   NFHS-5 Women's Questionnaire (taken from the questionnaire PDF). Marriage
+#'   variables are in "Marriage and cohabitation", but they are in the 5xx
+#'   variable range. This is the standard DHS recode convention.
 #' @export
 #'
-#' @examples
-#' \dontrun{
+#' @examplesIf !is.null(getOption("nfhs5.data_dir"))
+#' con <- nfhs5_connect()
 #' manifest <- nfhs5_var_manifest(con)
-#' nrow(manifest) # ~3 000 variables across all tables
-#'
-#' # Individual recode only
 #' nfhs5_var_manifest(con, table = "individual")
-#'
-#' # Count variables per section
 #' dplyr::count(manifest, topic, sort = TRUE)
-#' }
+#' nfhs5_disconnect(con)
 nfhs5_var_manifest <- function(con, table = NULL, include_empty = FALSE) {
-  q <- "SELECT table_name, variable, variable_label FROM labels.meta_variable_labels"
+  table <- .check_table_arg(table)
+  q <- "SELECT table_name, variable, variable_label FROM meta_variable_labels"
   params <- list()
   where <- character()
   if (!is.null(table)) {
@@ -277,7 +293,7 @@ nfhs5_var_manifest <- function(con, table = NULL, include_empty = FALSE) {
   if (!include_empty) where <- c(where, NA_SLOT_SQL)
   if (length(where)) q <- paste(q, "WHERE", paste(where, collapse = " AND "))
   q <- paste(q, "ORDER BY table_name, variable")
-  df <- tibble::as_tibble(DBI::dbGetQuery(con, q, params = params))
+  df <- tibble::as_tibble(.labels_query(con, q, params))
   df$topic <- .nfhs5_var_topic(df$variable, df$table_name)
   df$populated <- !.na_slot(df$variable_label)
   dplyr::select(df, table_name, variable, variable_label, topic, populated)

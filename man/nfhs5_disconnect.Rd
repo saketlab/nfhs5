@@ -7,11 +7,18 @@
 nfhs5_disconnect(con)
 }
 \arguments{
-\item{con}{Connection returned by \code{\link[=nfhs5_connect]{nfhs5_connect()}}.}
+\item{con}{Connection from \code{\link[=nfhs5_connect]{nfhs5_connect()}}.}
 }
 \value{
-Invisibly \code{NULL}.
+\code{NULL}, invisibly.
 }
 \description{
 Disconnect from NFHS-5
+}
+\examples{
+\dontshow{if (!is.null(getOption("nfhs5.data_dir"))) withAutoprint(\{ # examplesIf}
+con <- nfhs5_connect()
+nfhs5_tables(con)
+nfhs5_disconnect(con)
+\dontshow{\}) # examplesIf}
 }

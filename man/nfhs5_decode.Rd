@@ -4,7 +4,7 @@
 \alias{nfhs5_decode}
 \title{Decode a numeric variable to its value labels}
 \usage{
-nfhs5_decode(df, con, variable, table, suffix = "_label")
+nfhs5_decode(df, con, variable, table, suffix = "_label", overwrite = FALSE)
 }
 \arguments{
 \item{df}{A collected data frame \strong{or} a lazy \code{tbl_dbi} from DuckDB.}
@@ -13,32 +13,38 @@ nfhs5_decode(df, con, variable, table, suffix = "_label")
 
 \item{variable}{Unquoted column name to decode.}
 
-\item{table}{Table name used to look up the correct value labels.}
+\item{table}{Table name for the correct value labels.}
 
-\item{suffix}{Suffix appended to the new column name. Default \code{"_label"}.}
+\item{suffix}{Suffix for the new column name. Default \code{"_label"}.}
+
+\item{overwrite}{If \code{FALSE} (default), the function stops with an error when
+\code{df} already contains \verb{<variable><suffix>}.}
 }
 \value{
-\code{df} with an additional \verb{<variable>_label} column. If \code{df} was lazy,
-the result is still lazy.
+\code{df} with one more column, \verb{<variable>_label}. If \code{df} was lazy, the
+result is also lazy. State columns (\code{v024}, \code{hv024}, \code{mv024}) get the
+harmonized names of \code{\link[=nfhs5_state_label]{nfhs5_state_label()}}.
 }
 \description{
-Adds a character column next to a coded numeric column. Works on both
-in-memory data frames and lazy \code{tbl_dbi} objects. When the input is lazy
-the decoding is performed as a DuckDB LEFT JOIN (no \code{collect()} needed).
+Adds a character column next to a coded numeric column. Works on in-memory
+data frames and on lazy \code{tbl_dbi} objects. If the input is lazy, DuckDB does
+the decode as a LEFT JOIN (\code{collect()} is not necessary).
 }
 \examples{
-\dontrun{
-# In-memory (existing usage)
+\dontshow{if (!is.null(getOption("nfhs5.data_dir"))) withAutoprint(\{ # examplesIf}
+con <- nfhs5_connect()
 ind_small <- nfhs5_table(con, "individual") |>
   dplyr::select(caseid, v025) |>
+  head(5) |>
   dplyr::collect()
 nfhs5_decode(ind_small, con, v025, table = "individual")
 
-# Lazy (DuckDB-native, no collect needed)
+# Lazy: the decode runs inside DuckDB
 nfhs5_table(con, "individual") |>
   dplyr::select(caseid, v025) |>
   nfhs5_decode(con, v025, table = "individual") |>
   head(5) |>
   dplyr::collect()
-}
+nfhs5_disconnect(con)
+\dontshow{\}) # examplesIf}
 }

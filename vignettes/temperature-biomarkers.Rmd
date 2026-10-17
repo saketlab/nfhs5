@@ -1,0 +1,629 @@
+---
+title: "Temperature and Biomarkers"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Temperature and Biomarkers}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+
+
+**Hypothesis:** the temperature on the day of measurement changes the biomarkers of a person.
+
+NFHS-5 measured blood pressure, random blood glucose, hemoglobin and body size for approximately two million people. Each measurement has a known date between June 2019 and May 2021. The survey of each district took a few weeks. Thus, NFHS-5 measured people in the same district on hotter and cooler days. This vignette joins each measurement to the weather of its district and day. It uses [varunayan](https://varunayanr.saketlab.org) for ERA5 reanalysis and IMD gridded temperature, and examines each biomarker that NFHS-5 collected.
+
+The primary estimate compares people in the same district and the same calendar month. Thus, climate, altitude, diet and other fixed properties of a district cannot cause the estimate. Effects are for each 5 °C of daily mean temperature.
+
+
+``` r
+library(nfhs5)
+library(varunayan)
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(sf)
+library(fixest)
+
+con <- nfhs5_connect("~/data/nfhs5")
+```
+
+## Weather for every district and day
+
+ERA5 gives daily mean temperature and dewpoint on a 0.25° grid. You must set a CDS API key one time (`setup_cds_credentials(key = "<your key>")`). varunayan caches the download.
+
+
+``` r
+era5 <- get_era5_daily_climate(
+  "nfhs5_india_daily", "2019-05-01", "2021-06-30",
+  variables = c("temperature", "humidity"),
+  north = 37.5, south = 6.5, east = 97.5, west = 68
+)
+```
+
+The IMD station-based 1° maximum temperature is a second, independent source.
+
+
+``` r
+imd_files <- download_imd_temperature(2019, 2021, var_type = "tmax")
+imd <- bind_rows(Map(read_imd_temperature, imd_files, "tmax", 2019:2021))
+```
+
+Each district gets the mean of the grid cells in it. If a district is smaller than one cell, it gets the nearest cell.
+
+
+``` r
+sf_use_s2(FALSE)
+sdist <- DBI::dbGetQuery(con, "SELECT DISTINCT shdist AS sdist FROM household_member")
+districts <- nfhs5_attach_geometry(sdist, "district") |>
+  filter(!is.na(sdist)) |>
+  st_make_valid()
+
+era5_d <- era5 |>
+  mutate(wbt = wet_bulb_temperature(temp_c, rh), hi = heat_index(temp_c, rh)) |>
+  aggregate_to_polygons(districts["sdist"], c(tmean = "temp_c", "rh", "wbt", "hi"),
+                        method = "point_in_polygon", by = "date", fill_empty = TRUE)
+imd_d <- aggregate_to_polygons(imd, districts["sdist"], c(tmax_imd = "temperature"),
+                               method = "point_in_polygon", by = "date", fill_empty = TRUE)
+rm(era5, imd)
+```
+
+The exposure windows are the day of measurement (lag 0) and the 3-, 7- and 30-day means before it. The temperature 7 days *after* measurement is a placebo: it cannot cause an effect.
+
+
+``` r
+clim <- era5_d |>
+  left_join(imd_d, by = c("sdist", "date")) |>
+  arrange(sdist, date) |>
+  mutate(
+    t02 = data.table::frollmean(tmean, 3), t06 = data.table::frollmean(tmean, 7),
+    t029 = data.table::frollmean(tmean, 30), lead7 = lead(tmean, 7),
+    .by = sdist
+  ) |>
+  mutate(ym = format(date, "%Y-%m"), month = format(date, "%m"), dnum = as.numeric(date))
+duckdb::duckdb_register(con, "clim", clim)
+clim <- tbl(con, "clim")
+```
+
+## Biomarkers
+
+All biomarkers come from the household member file. In this file, `hv008a` gives the date of each measurement. We remove out-of-range values and the 99x missing codes. We remove people on blood pressure medicine from the blood pressure outcomes, and people on diabetes medicine from glucose. We also remove pregnant women from hemoglobin and BMI.
+
+
+``` r
+hm <- nfhs5_table(con, "household_member") |>
+  mutate(
+    w = hv005 / 1e6, sdist = shdist, v024 = hv024, sex = hv104, age = hv105,
+    urban = hv025, wealth = hv270, educ = hv106,
+    date = cdc_date(hv008a)
+  )
+keep <- c("w", "sdist", "v024", "date", "sex", "age", "urban", "wealth", "educ")
+
+bp <- hm |>
+  filter(
+    age >= 18, between(shb25s, 70, 270), between(shb29s, 70, 270),
+    between(shb25d, 40, 150), between(shb29d, 40, 150), is.na(shb21) | shb21 != 1
+  ) |>
+  transmute(!!!rlang::syms(keep),
+    sbp = (shb25s + shb29s) / 2, dbp = (shb25d + shb29d) / 2,
+    hour = floor(shb17 / 100), ate = shb14a, tea = shb14b, smoked = shb14c
+  ) |>
+  inner_join(clim, by = c("sdist", "date")) |>
+  collect() |>
+  mutate(hypertension = 100 * (sbp >= 140 | dbp >= 90))
+
+glucose <- hm |>
+  filter(age >= 18, between(shb74, 40, 500), is.na(shb57) | shb57 != 1) |>
+  transmute(!!!rlang::syms(keep),
+    glucose = shb74, hour = floor(shb73 / 100), fasted = if_else(shb53 > 8, 8, shb53)
+  ) |>
+  inner_join(clim, by = c("sdist", "date")) |>
+  collect() |>
+  mutate(high_glucose = 100 * (glucose > 140))
+
+women <- hm |>
+  filter(sex == 2, between(age, 15, 49), is.na(ha54) | ha54 != 1) |>
+  transmute(!!!rlang::syms(keep),
+    hb_women = if_else(between(ha56, 40, 200), ha56 / 10, NA),
+    bmi_women = if_else(between(ha40, 1200, 6000), ha40 / 100, NA),
+    height_women = if_else(between(ha3, 1300, 2000), ha3 / 10, NA)
+  ) |>
+  filter(!is.na(hb_women) | !is.na(bmi_women)) |>
+  inner_join(clim, by = c("sdist", "date")) |>
+  collect() |>
+  mutate(anemia_women = 100 * (hb_women < 12))
+
+men <- hm |>
+  filter(sex == 1, between(age, 15, 54)) |>
+  transmute(!!!rlang::syms(keep),
+    hb_men = if_else(between(hb56, 40, 200), hb56 / 10, NA),
+    bmi_men = if_else(between(hb40, 1200, 6000), hb40 / 100, NA)
+  ) |>
+  filter(!is.na(hb_men) | !is.na(bmi_men)) |>
+  inner_join(clim, by = c("sdist", "date")) |>
+  collect()
+
+children <- hm |>
+  filter(hc1 <= 59) |>
+  transmute(!!!rlang::syms(keep),
+    months = hc1, hb_child = if_else(hc1 >= 6 & between(hc56, 40, 200), hc56 / 10, NA),
+    whz = if_else(between(hc72, -500, 500), hc72 / 100, NA),
+    haz = if_else(between(hc70, -600, 600), hc70 / 100, NA)
+  ) |>
+  filter(!is.na(hb_child) | !is.na(whz)) |>
+  inner_join(clim, by = c("sdist", "date")) |>
+  collect() |>
+  mutate(age = months %/% 12)
+```
+
+
+``` r
+outcomes <- tribble(
+  ~outcome,       ~label,                        ~unit,         ~group,
+  "sbp",          "Systolic BP",                 "mmHg",        "Blood pressure",
+  "dbp",          "Diastolic BP",                "mmHg",        "Blood pressure",
+  "hypertension", "Hypertension (>=140/90)",     "% points",    "Blood pressure",
+  "glucose",      "Random blood glucose",        "mg/dL",       "Glucose",
+  "high_glucose", "Glucose >140 mg/dL",          "% points",    "Glucose",
+  "hb_women",     "Hemoglobin, women",           "g/dL",        "Hemoglobin",
+  "anemia_women", "Anemia, women (<12 g/dL)",    "% points",    "Hemoglobin",
+  "hb_men",       "Hemoglobin, men",             "g/dL",        "Hemoglobin",
+  "hb_child",     "Hemoglobin, children 6-59m",  "g/dL",        "Hemoglobin",
+  "bmi_women",    "BMI, women",                  "kg/m2",       "Body size",
+  "bmi_men",      "BMI, men",                    "kg/m2",       "Body size",
+  "whz",          "Weight-for-height z, children", "SD",        "Body size",
+  "height_women", "Height, women",               "cm",          "Negative control",
+  "haz",          "Height-for-age z, children",  "SD",          "Negative control"
+)
+samples <- list(bp = bp, glucose = glucose, women = women, men = men, children = children)
+outcome_stats <- bind_rows(samples) |>
+  pivot_longer(any_of(outcomes$outcome), names_to = "outcome", values_drop_na = TRUE) |>
+  summarise(n = n(), mean = mean(value), sd = sd(value), .by = outcome)
+outcomes <- left_join(outcomes, outcome_stats, by = "outcome")
+outcomes |>
+  select(group, label, unit, n, mean, sd) |>
+  knitr::kable(digits = 2, format.args = list(big.mark = ","))
+```
+
+
+
+|group            |label                         |unit     |         n|   mean|    sd|
+|:----------------|:-----------------------------|:--------|---------:|------:|-----:|
+|Blood pressure   |Systolic BP                   |mmHg     | 1,485,327| 122.84| 16.23|
+|Blood pressure   |Diastolic BP                  |mmHg     | 1,485,327|  80.14|  9.75|
+|Blood pressure   |Hypertension (>=140/90)       |% points | 1,485,327|  18.83| 39.10|
+|Glucose          |Random blood glucose          |mg/dL    | 1,626,982| 116.11| 31.12|
+|Glucose          |Glucose >140 mg/dL            |% points | 1,626,982|  11.27| 31.62|
+|Hemoglobin       |Hemoglobin, women             |g/dL     |   671,747|  11.56|  1.61|
+|Hemoglobin       |Anemia, women (<12 g/dL)      |% points |   671,747|  56.43| 49.59|
+|Hemoglobin       |Hemoglobin, men               |g/dL     |    96,530|  13.97|  1.76|
+|Hemoglobin       |Hemoglobin, children 6-59m    |g/dL     |   185,846|  10.26|  1.50|
+|Body size        |BMI, women                    |kg/m2    |   681,336|  22.27|  4.32|
+|Body size        |BMI, men                      |kg/m2    |    98,056|  22.47|  3.96|
+|Body size        |Weight-for-height z, children |SD       |   204,277|  -0.79|  1.53|
+|Negative control |Height, women                 |cm       |   680,660| 152.11|  6.13|
+|Negative control |Height-for-age z, children    |SD       |   206,581|  -1.32|  1.81|
+
+
+
+## Variation that identifies the effect
+
+
+``` r
+dist_temp <- bp |>
+  summarise(tmean = weighted.mean(tmean, w), .by = sdist)
+nfhs5_plot_map(dist_temp, tmean, level = "district", name = "°C") +
+  labs(title = "Temperature on survey days, NFHS-5 districts", caption = "ERA5 daily mean 2 m temperature")
+```
+
+<div class="figure">
+<img src="images/temperature-biomarkers-map-1.png" alt="Mean daily temperature on the survey days of each district." width="100%" />
+<p class="caption">Mean daily temperature on the survey days of each district.</p>
+</div>
+
+
+``` r
+dev <- bp |>
+  mutate(dev = tmean - weighted.mean(tmean, w), .by = sdist)
+ggplot(dev, aes(dev, weight = w)) +
+  geom_histogram(binwidth = 0.5, fill = nfhs5_colours[["Children"]]) +
+  coord_cartesian(xlim = c(-10, 10)) +
+  labs(x = "°C from district mean", y = NULL, title = "Day-to-day temperature differences in each district") +
+  theme_nfhs5()
+```
+
+<div class="figure">
+<img src="images/temperature-biomarkers-within-1.png" alt="Temperature on the day of measurement minus the district mean for the survey period." width="100%" />
+<p class="caption">Temperature on the day of measurement minus the district mean for the survey period.</p>
+</div>
+
+
+``` r
+quantile(abs(dev$dev), c(0.5, 0.9))
+#>      50%      90% 
+#> 1.152282 3.165486
+```
+
+## Models
+
+Each model is a weighted least-squares regression with standard errors clustered by district. The primary model absorbs:
+
+* district. Thus, the model compares only people in the same district.
+* survey month, for nationwide shifts, for example the COVID-19 break between the two phases.
+* sex × age group × wealth quintile × urban/rural residence as one cell, and education.
+* for blood pressure: the hour of measurement, and if the person ate, had tea or coffee, or smoked in the 30 minutes before.
+* for glucose: the hour of measurement and the hours since the last meal.
+
+
+``` r
+setFixest_nthreads(0.5) # half of the CPU cores. The models are the slowest part of this vignette
+setFixest_notes(FALSE)
+prep <- function(d) {
+  age_cut <- if (max(d$age) < 6) d$age else cut(d$age, c(-1, 24, 34, 44, 54, 64, 120))
+  d |> mutate(
+    cell = interaction(sex, age_cut, wealth, urban, drop = TRUE),
+    poorer = if_else(wealth <= 2, "poorer 40%", "richer 60%"),
+    residence = if_else(urban == 1, "urban", "rural"),
+    sex_lab = if_else(sex == 1, "men", "women"),
+    older = if_else(age >= 40, "40+", "under 40"),
+    tbin = cut(tmean, c(-Inf, 15, 20, 25, 30, 35, Inf),
+      labels = c("<15", "15-20", "20-25", "25-30", "30-35", "35+")
+    ),
+    rh_tercile = cut(rh, quantile(rh, c(0, 1 / 3, 2 / 3, 1)), c("dry", "middle", "humid"), include.lowest = TRUE)
+  )
+}
+
+fe <- list(
+  bp = "sdist + ym + cell + educ + hour^ate^tea^smoked",
+  glucose = "sdist + ym + cell + educ + hour^fasted",
+  women = "sdist + ym + cell + educ",
+  men = "sdist + ym + cell + educ",
+  children = "sdist + ym + cell"
+)
+```
+
+
+``` r
+fit_sample <- function(name) {
+  d <- prep(samples[[name]])
+  ys <- intersect(outcomes$outcome, names(d))
+  lhs <- paste0("c(", paste(ys, collapse = ", "), ")")
+  f <- function(rhs, fes = fe[[name]]) as.formula(paste(lhs, "~", rhs, if (nzchar(fes)) paste("|", fes)))
+  # Each sample has two or more outcomes, thus feols() gives a fixest_multi
+  est <- function(rhs, spec, fes = fe[[name]], data = d, weights = ~w) {
+    fit <- feols(f(rhs, fes), data, weights = weights, cluster = ~sdist)
+    ct <- coeftable(fit)
+    tibble(
+      outcome = ct$lhs, spec = spec, term = ct$coefficient, est = ct$Estimate,
+      se = ct$`Std. Error`, n = sapply(as.list(fit), nobs)[ct$id]
+    )
+  }
+  no_district <- sub("sdist \\+ ym", "v024 + month", fe[[name]])
+  hetero <- c("residence", "poorer", if (name %in% c("bp", "glucose")) c("sex_lab", "older"))
+
+  bind_rows(
+    est("tmean", "crude", fes = ""),
+    est("tmean", "state + season", fes = no_district),
+    est("sw(tmean, t02, t06, t029)", "main"),
+    est("tmean + lead7", "placebo lead"),
+    est("tmax_imd", "IMD Tmax"),
+    est("tmean", "district trends", fes = paste(fe[[name]], "+ sdist[[dnum]]")),
+    est("tmean", "phase 1 only", data = filter(d, date < as.Date("2020-03-23"))),
+    est("tmean", "unweighted", weights = NULL),
+    est("i(tbin, ref = '20-25')", "bins"),
+    est("sw(wbt, hi)", "heat stress"),
+    est("i(rh_tercile, tmean)", "humidity", fes = paste(fe[[name]], "+ rh_tercile")),
+    bind_rows(lapply(hetero, function(g) est(sprintf("i(%s, tmean)", g), g)))
+  )
+}
+
+res <- bind_rows(lapply(names(samples), fit_sample))
+# Show each temperature slope for each 5 degrees C
+per5 <- !grepl("^tbin", res$term)
+res$est[per5] <- 5 * res$est[per5]
+res$se[per5] <- 5 * res$se[per5]
+res <- res |>
+  mutate(lo = est - 1.96 * se, hi = est + 1.96 * se, p = 2 * pnorm(-abs(est / se))) |>
+  left_join(select(outcomes, -n), by = "outcome") |>
+  mutate(
+    panel = factor(paste0(label, " (", unit, ")"), paste0(outcomes$label, " (", outcomes$unit, ")")),
+    label = factor(label, outcomes$label), group = factor(group, unique(outcomes$group))
+  )
+```
+
+## Does temperature change biomarkers?
+
+
+``` r
+main <- res |>
+  filter(spec == "main", term == "tmean") |>
+  mutate(q = p.adjust(replace(p, group == "Negative control", NA), "BH"))
+main |>
+  arrange(group) |>
+  transmute(group, label, unit,
+    effect = sprintf("%.3f (%.3f, %.3f)", est, lo, hi),
+    p = format.pval(p, digits = 2), q = format.pval(q, digits = 2), n
+  ) |>
+  knitr::kable(format.args = list(big.mark = ","))
+```
+
+
+
+|group            |label                         |unit     |effect                  |p       |q       |         n|
+|:----------------|:-----------------------------|:--------|:-----------------------|:-------|:-------|---------:|
+|Blood pressure   |Systolic BP                   |mmHg     |-1.049 (-1.202, -0.897) |< 2e-16 |< 2e-16 | 1,485,203|
+|Blood pressure   |Diastolic BP                  |mmHg     |-0.573 (-0.676, -0.470) |< 2e-16 |< 2e-16 | 1,485,203|
+|Blood pressure   |Hypertension (>=140/90)       |% points |-1.736 (-2.070, -1.402) |< 2e-16 |< 2e-16 | 1,485,203|
+|Glucose          |Random blood glucose          |mg/dL    |1.251 (0.997, 1.505)    |< 2e-16 |< 2e-16 | 1,622,028|
+|Glucose          |Glucose >140 mg/dL            |% points |0.929 (0.664, 1.194)    |6.1e-12 |1.0e-11 | 1,622,028|
+|Hemoglobin       |Hemoglobin, women             |g/dL     |-0.112 (-0.130, -0.094) |< 2e-16 |< 2e-16 |   671,747|
+|Hemoglobin       |Anemia, women (<12 g/dL)      |% points |3.210 (2.663, 3.756)    |< 2e-16 |< 2e-16 |   671,747|
+|Hemoglobin       |Hemoglobin, men               |g/dL     |-0.144 (-0.203, -0.085) |1.9e-06 |2.8e-06 |    96,530|
+|Hemoglobin       |Hemoglobin, children 6-59m    |g/dL     |-0.061 (-0.088, -0.035) |6.3e-06 |8.4e-06 |   185,846|
+|Body size        |BMI, women                    |kg/m2    |-0.009 (-0.059, 0.041)  |0.727   |0.73    |   681,336|
+|Body size        |BMI, men                      |kg/m2    |-0.064 (-0.174, 0.047)  |0.262   |0.31    |    98,056|
+|Body size        |Weight-for-height z, children |SD       |-0.017 (-0.052, 0.018)  |0.332   |0.36    |   204,276|
+|Negative control |Height, women                 |cm       |0.010 (-0.070, 0.089)   |0.808   |NA      |   680,660|
+|Negative control |Height-for-age z, children    |SD       |-0.036 (-0.073, 0.001)  |0.055   |NA      |   206,581|
+
+
+
+`q` is the Benjamini-Hochberg false discovery rate across the twelve outcomes. The two height outcomes are negative controls, and `q` does not include them.
+
+
+``` r
+main |>
+  mutate(across(c(est, lo, hi), \(x) x / sd), label = factor(label, rev(levels(label)))) |>
+  mutate(signal = case_when(is.na(q) ~ "negative control", q < 0.05 ~ "q < 0.05", TRUE ~ "q >= 0.05")) |>
+  ggplot(aes(est, label, xmin = lo, xmax = hi, colour = signal)) +
+  geom_vline(xintercept = 0, colour = "grey60") +
+  geom_pointrange(size = 0.3) +
+  facet_grid(group ~ ., scales = "free_y", space = "free_y") +
+  scale_colour_manual(values = c(`q < 0.05` = "#D55E00", `q >= 0.05` = "grey40", `negative control` = "grey70"), name = NULL) +
+  labs(x = "SD change for each 5 °C", y = NULL, title = "Same-day temperature and biomarkers, NFHS-5") +
+  theme_nfhs5() +
+  theme(strip.text.y = element_text(angle = 0, hjust = 0))
+```
+
+<div class="figure">
+<img src="images/temperature-biomarkers-forest-1.png" alt="Change for each 5 °C of same-day mean temperature, in standard deviations of each biomarker. The model compares people in the same district and survey month. The bars show the 95% CI." width="100%" />
+<p class="caption">Change for each 5 °C of same-day mean temperature, in standard deviations of each biomarker. The model compares people in the same district and survey month. The bars show the 95% CI.</p>
+</div>
+
+The figures below compare variants of the model. Each panel shows one biomarker in its units.
+
+
+``` r
+# The layers of all the figures that compare variants. Each figure adds its own colors
+compare <- list(
+  geom_vline(xintercept = 0, colour = "grey60"),
+  geom_pointrange(aes(est, v, xmin = lo, xmax = hi, colour = v), size = 0.25, show.legend = FALSE),
+  facet_wrap(~panel, scales = "free", ncol = 3, labeller = label_wrap_gen(32)),
+  scale_x_continuous(n.breaks = 4),
+  labs(x = "change for each 5 °C", y = NULL),
+  theme_nfhs5(),
+  theme(strip.text = element_text(size = 8))
+)
+```
+
+## Confounding by place and season
+
+Hot districts and cool districts have different diet, altitude, wealth and other properties. A comparison across districts, or across seasons in a state, gives different results from the within-district comparison.
+
+
+``` r
+designs <- c(`no adjustment` = "grey60", `state + calendar month` = "#E69F00", `district + survey month` = "#0072B2")
+res |>
+  filter(term == "tmean", spec %in% c("crude", "state + season", "main"), group != "Negative control") |>
+  mutate(v = recode(spec, crude = "no adjustment", `state + season` = "state + calendar month", main = "district + survey month")) |>
+  mutate(v = factor(v, rev(names(designs)))) |>
+  ggplot() +
+  compare +
+  scale_colour_manual(values = designs)
+```
+
+<div class="figure">
+<img src="images/temperature-biomarkers-confounding-1.png" alt="The same-day temperature slope for three designs." width="100%" />
+<p class="caption">The same-day temperature slope for three designs.</p>
+</div>
+
+## Duration of the effect
+
+
+``` r
+windows <- c(`same day` = "#D55E00", `3 days` = "#E69F00", `7 days` = "#56B4E9", `30 days` = "#0072B2")
+res |>
+  filter(spec == "main", group != "Negative control") |>
+  mutate(v = recode(term, tmean = "same day", t02 = "3 days", t06 = "7 days", t029 = "30 days")) |>
+  mutate(v = factor(v, rev(names(windows)))) |>
+  ggplot() +
+  compare +
+  scale_colour_manual(values = windows)
+```
+
+<div class="figure">
+<img src="images/temperature-biomarkers-lags-1.png" alt="Mean temperature for the day of measurement and the 3, 7 and 30 days before it." width="100%" />
+<p class="caption">Mean temperature for the day of measurement and the 3, 7 and 30 days before it.</p>
+</div>
+
+## Dose-response
+
+
+``` r
+bands <- c("<15", "15-20", "20-25", "25-30", "30-35", "35+")
+res |>
+  filter(spec == "bins") |>
+  mutate(bin = sub("tbin::", "", term)) |>
+  bind_rows(distinct(filter(res, spec == "bins"), panel) |> mutate(bin = "20-25", est = 0, lo = 0, hi = 0)) |>
+  mutate(bin = factor(bin, bands)) |>
+  ggplot(aes(bin, est, ymin = lo, ymax = hi, group = 1)) +
+  geom_hline(yintercept = 0, colour = "grey60") +
+  geom_line(colour = "grey50") +
+  geom_pointrange(size = 0.25, colour = "#D55E00") +
+  facet_wrap(~panel, scales = "free_y", ncol = 3, labeller = label_wrap_gen(32)) +
+  labs(x = "daily mean temperature (°C)", y = "difference from 20-25 °C", title = "Biomarkers by temperature band") +
+  theme_nfhs5() +
+  theme(strip.text = element_text(size = 8), axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+<div class="figure">
+<img src="images/temperature-biomarkers-bins-1.png" alt="Difference from days of 20-25 °C in the same district and survey month, with the 95% CI." width="100%" />
+<p class="caption">Difference from days of 20-25 °C in the same district and survey month, with the 95% CI.</p>
+</div>
+
+## Humid heat
+
+Wet-bulb temperature and the heat index combine temperature and humidity. We also estimate the temperature slope separately for dry, middle and humid days (terciles of relative humidity).
+
+
+``` r
+heat <- c(`wet-bulb` = "#009E73", `heat index` = "#CC79A7", `T, dry days` = "#E69F00", `T, middle` = "#56B4E9", `T, humid days` = "#0072B2")
+res |>
+  filter(spec %in% c("heat stress", "humidity"), group != "Negative control") |>
+  mutate(v = recode(term,
+    wbt = "wet-bulb", hi = "heat index", `rh_tercile::dry:tmean` = "T, dry days",
+    `rh_tercile::middle:tmean` = "T, middle", `rh_tercile::humid:tmean` = "T, humid days"
+  )) |>
+  mutate(v = factor(v, rev(names(heat)))) |>
+  ggplot() +
+  compare +
+  scale_colour_manual(values = heat)
+```
+
+<div class="figure">
+<img src="images/temperature-biomarkers-humidity-1.png" alt="Change for each 5 °C of wet-bulb temperature or heat index, and the temperature slope by humidity tercile." width="100%" />
+<p class="caption">Change for each 5 °C of wet-bulb temperature or heat index, and the temperature slope by humidity tercile.</p>
+</div>
+
+## Effects by subgroup
+
+
+``` r
+subgroups <- c(
+  rural = "#009E73", urban = "#0072B2", `poorer 40%` = "#D55E00", `richer 60%` = "#56B4E9",
+  women = "#D55E00", men = "#0072B2", `under 40` = "#E69F00", `40+` = "#CC79A7"
+)
+res |>
+  filter(spec %in% c("residence", "poorer", "sex_lab", "older"), group != "Negative control") |>
+  mutate(v = sub("^[a-z_]+::(.*):tmean$", "\\1", term)) |>
+  mutate(v = factor(v, rev(names(subgroups)))) |>
+  ggplot() +
+  compare +
+  scale_colour_manual(values = subgroups)
+```
+
+<div class="figure">
+<img src="images/temperature-biomarkers-hetero-1.png" alt="Same-day temperature slope by subgroup. Sex and age subgroups are only for blood pressure and glucose." width="100%" />
+<p class="caption">Same-day temperature slope by subgroup. Sex and age subgroups are only for blood pressure and glucose.</p>
+</div>
+
+## Robustness
+
+
+``` r
+checks <- c(main = "#0072B2", `IMD Tmax` = "#D55E00", `district trends` = "#009E73", `phase 1 only` = "#E69F00", unweighted = "grey50")
+res |>
+  filter(spec %in% names(checks), term %in% c("tmean", "tmax_imd")) |>
+  mutate(v = factor(spec, rev(names(checks)))) |>
+  ggplot() +
+  compare +
+  scale_colour_manual(values = checks)
+```
+
+<div class="figure">
+<img src="images/temperature-biomarkers-robust-1.png" alt="The same-day slope with other data, weights, samples and trend controls." width="100%" />
+<p class="caption">The same-day slope with other data, weights, samples and trend controls.</p>
+</div>
+
+* **IMD Tmax**: the IMD station-based maximum temperature, not the ERA5 daily mean.
+* **district trends**: a separate linear time trend for each district. This removes drift in temperature and in fieldwork during the survey weeks of each district.
+* **phase 1 only**: measurements before the COVID-19 lockdown of March 2020.
+
+## Falsification
+
+Temperature one week *after* measurement cannot affect a biomarker. Adult height and the height-for-age of children cannot change with the weather of one day. An effect on these outcomes shows a bias in the design.
+
+
+``` r
+leads <- c(`same day` = "#D55E00", `7 days later` = "grey50")
+res |>
+  filter(spec == "placebo lead") |>
+  mutate(v = recode(term, tmean = "same day", lead7 = "7 days later")) |>
+  mutate(v = factor(v, rev(names(leads)))) |>
+  ggplot() +
+  compare +
+  scale_colour_manual(values = leads)
+```
+
+<div class="figure">
+<img src="images/temperature-biomarkers-placebo-1.png" alt="Same-day temperature and temperature 7 days later in one model. The two height outcomes are negative controls." width="100%" />
+<p class="caption">Same-day temperature and temperature 7 days later in one model. The two height outcomes are negative controls.</p>
+</div>
+
+## Summary
+
+
+``` r
+check <- res |>
+  filter(term %in% c("tmean", "tmax_imd", "lead7"), spec %in% c("main", "IMD Tmax", "district trends", "phase 1 only", "placebo lead")) |>
+  mutate(key = if_else(term == "lead7", "placebo", spec)) |>
+  select(outcome, key, est, p) |>
+  pivot_wider(names_from = key, values_from = c(est, p))
+main |>
+  left_join(check, by = "outcome") |>
+  mutate(
+    robust = sign(`est_IMD Tmax`) == sign(est) & `p_IMD Tmax` < 0.05 &
+      sign(`est_district trends`) == sign(est) & `p_district trends` < 0.05,
+    placebo_clean = p_placebo >= 0.05,
+    verdict = case_when(
+      group == "Negative control" & p >= 0.05 ~ "no effect, as expected",
+      group == "Negative control" ~ "effect on a negative control: the design has a problem",
+      q < 0.05 & robust & placebo_clean ~ "supported",
+      q < 0.05 ~ "possible, but not in all checks",
+      TRUE ~ "not supported"
+    )
+  ) |>
+  arrange(group) |>
+  transmute(group, label, `for each 5 °C` = sprintf("%.2f %s", est, unit), q = format.pval(q, digits = 2), verdict) |>
+  knitr::kable()
+```
+
+
+
+|group            |label                         |for each 5 °C  |q       |verdict                |
+|:----------------|:-----------------------------|:--------------|:-------|:----------------------|
+|Blood pressure   |Systolic BP                   |-1.05 mmHg     |< 2e-16 |supported              |
+|Blood pressure   |Diastolic BP                  |-0.57 mmHg     |< 2e-16 |supported              |
+|Blood pressure   |Hypertension (>=140/90)       |-1.74 % points |< 2e-16 |supported              |
+|Glucose          |Random blood glucose          |1.25 mg/dL     |< 2e-16 |supported              |
+|Glucose          |Glucose >140 mg/dL            |0.93 % points  |1.0e-11 |supported              |
+|Hemoglobin       |Hemoglobin, women             |-0.11 g/dL     |< 2e-16 |supported              |
+|Hemoglobin       |Anemia, women (<12 g/dL)      |3.21 % points  |< 2e-16 |supported              |
+|Hemoglobin       |Hemoglobin, men               |-0.14 g/dL     |2.8e-06 |supported              |
+|Hemoglobin       |Hemoglobin, children 6-59m    |-0.06 g/dL     |8.4e-06 |supported              |
+|Body size        |BMI, women                    |-0.01 kg/m2    |0.73    |not supported          |
+|Body size        |BMI, men                      |-0.06 kg/m2    |0.31    |not supported          |
+|Body size        |Weight-for-height z, children |-0.02 SD       |0.36    |not supported          |
+|Negative control |Height, women                 |0.01 cm        |NA      |no effect, as expected |
+|Negative control |Height-for-age z, children    |-0.04 SD       |NA      |no effect, as expected |
+
+
+
+
+
+For each 5 °C of same-day temperature:
+
+* **Blood pressure decreases**: systolic -1.0 mmHg (95% CI -1.2 to -0.9), diastolic -0.6 mmHg (95% CI -0.7 to -0.5), and measured hypertension -1.7 % points (95% CI -2.1 to -1.4).
+* **Random glucose increases** 1.3 mg/dL (95% CI 1.0 to 1.5).
+* **Hemoglobin decreases** in women -0.11 g/dL (95% CI -0.13 to -0.09), men -0.14 g/dL (95% CI -0.20 to -0.08) and children -0.06 g/dL (95% CI -0.09 to -0.03). Anemia in women increases 3.2 % points (95% CI 2.7 to 3.8). Thus, the survey weeks of a state change its anemia estimate.
+* **Body size does not change**: BMI and weight-for-height show no effect.
+* The slopes increase steadily across temperature bands and agree between ERA5 and IMD. They stay the same with district-specific trends and in the pre-COVID subset. The temperature one week later has no effect. Adult height shows no effect. The height-for-age of children is near the threshold (p = 0.055). Thus, be careful with small effects on the anthropometry outcomes.
+
+## Caveats
+
+* We assign temperature at the district level, not the household level. Thus, the exposure has measurement error, and this error moves the slopes toward zero.
+* The ERA5 daily mean includes day and night. NFHS-5 measured people during the day.
+* The survey-month fixed effects remove nationwide shocks. But a factor that changes with the weather in a district and survey month can be a confounder. An example is which households the survey teams reached on rainy days. The placebo and negative-control tests can detect this.
+* The last meal has a large effect on random glucose. The fasting-hours control is not precise.
+
+

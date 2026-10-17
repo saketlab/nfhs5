@@ -1,15 +1,14 @@
-
-#' Colorblind-safe named colours for NFHS-5 plots
+#' Colorblind-safe named colors for NFHS-5 plots
 #'
-#' A named character vector drawn from the Wong (2011) colorblind-safe palette.
-#' Names cover the demographic groups and socioeconomic categories that appear
-#' most often in NFHS-5 analyses.
+#' A named character vector from the Wong (2011) colorblind-safe palette.
+#' The names are the demographic groups and socioeconomic categories that
+#' occur most frequently in NFHS-5 analyses.
 #'
 #' Use with `ggplot2::scale_colour_manual(values = nfhs5_colours[...])` or
 #' `ggplot2::scale_fill_manual(values = nfhs5_colours[...])`.
 #'
 #' @format A named character vector.
-#' @return A named character vector of hex colour codes.
+#' @return A named character vector of hex color codes.
 #' @seealso [nfhs5_palettes], [scale_fill_nfhs5()], [scale_colour_nfhs5()]
 #' @export
 #'
@@ -36,9 +35,9 @@ nfhs5_colours <- c(
 )
 
 
-#' Curated palettes for NFHS-5 visualisations
+#' Curated palettes for NFHS-5 visualizations
 #'
-#' A named list of character vectors, each a ready-to-use colour ramp.
+#' A named list of character vectors. Each vector is a color ramp.
 #'
 #' **Sequential**
 #'
@@ -51,7 +50,7 @@ nfhs5_colours <- c(
 #'
 #' **Diverging** (all 7-stop ColorBrewer ramps, light midpoint)
 #'
-#' | Name | Colours | Best for |
+#' | Name | Colors | Best for |
 #' |------|---------|----------|
 #' | `diverging` | Blue-white-red (RdBu) | Generic change-from-baseline |
 #' | `diverging_spectral` | Red-yellow-green-blue (Spectral) | Multi-class divergence |
@@ -60,11 +59,11 @@ nfhs5_colours <- c(
 #' | `diverging_prgn` | Purple-white-green | Binary contrast (alt) |
 #' | `diverging_brbg` | Brown-white-teal | Land-use / environment |
 #'
-#' Pass any name to [scale_fill_nfhs5_c()] or [scale_colour_nfhs5_c()],
-#' or a raw character vector of hex colours.
+#' Give a name to [scale_fill_nfhs5_c()] or [scale_colour_nfhs5_c()].
+#' These functions also accept a character vector of hex colors.
 #'
 #' @format A named list of character vectors.
-#' @return A named list of character vectors of hex colour codes.
+#' @return A named list of character vectors of hex color codes.
 #' @seealso [nfhs5_colours], [scale_fill_nfhs5()], [scale_fill_nfhs5_c()]
 #' @export
 #'
@@ -114,7 +113,7 @@ nfhs5_palettes <- list(
   } else {
     cli::cli_abort(
       c(
-        "!" = "{.arg palette} must be a name in {.fn nfhs5_palettes} or a character vector of colours.",
+        "!" = "{.arg palette} must be a name in {.fn nfhs5_palettes} or a character vector of colors.",
         "i" = "Available names: {.val {names(nfhs5_palettes)}}"
       )
     )
@@ -122,92 +121,89 @@ nfhs5_palettes <- list(
 }
 
 
-#' Discrete fill scale using the NFHS-5 qualitative palette
+#' Discrete fill scale with the NFHS-5 qualitative palette
 #'
 #' Applies the Okabe-Ito colorblind-safe palette to discrete fill aesthetics.
-#' `palette` may be any name in [nfhs5_palettes] or a raw character vector of
-#' hex colours.
+#' `palette` can be a name in [nfhs5_palettes] or a raw character vector of
+#' hex colors.
 #'
-#' @param palette Name from [nfhs5_palettes] or a character vector of colours.
+#' @param palette Name from [nfhs5_palettes] or a character vector of colors.
 #'   Default `"qualitative"`.
-#' @param ... Passed to [ggplot2::scale_fill_manual()].
+#' @param ... Goes to [ggplot2::scale_fill_manual()].
 #' @return A ggplot2 scale.
 #' @export
 #' @seealso [scale_colour_nfhs5()], [scale_fill_nfhs5_c()], [nfhs5_palettes]
 #'
 #' @examples
-#' \dontrun{
+#' library(ggplot2)
+#' df <- data.frame(x = c("a", "b", "c"), y = c(3, 5, 2), group = c("a", "b", "c"))
 #' ggplot(df, aes(x, y, fill = group)) +
 #'   geom_col() +
 #'   scale_fill_nfhs5()
-#' }
 scale_fill_nfhs5 <- function(palette = "qualitative", ...) {
   ggplot2::scale_fill_manual(values = .nfhs5_pal(palette), ...)
 }
 
 
-#' Discrete colour scale using the NFHS-5 qualitative palette
+#' Discrete color scale with the NFHS-5 qualitative palette
 #'
 #' @inheritParams scale_fill_nfhs5
 #' @return A ggplot2 scale.
 #' @export
 #'
 #' @examples
-#' \dontrun{
+#' library(ggplot2)
+#' df <- data.frame(x = 1:6, y = c(2, 4, 3, 5, 4, 6), group = rep(c("a", "b"), 3))
 #' ggplot(df, aes(x, y, colour = group)) +
 #'   geom_point() +
 #'   scale_colour_nfhs5()
-#' }
 scale_colour_nfhs5 <- function(palette = "qualitative", ...) {
   ggplot2::scale_colour_manual(values = .nfhs5_pal(palette), ...)
 }
 
 
-#' Continuous fill scale using an NFHS-5 sequential or diverging palette
+#' Continuous fill scale with an NFHS-5 sequential or diverging palette
 #'
-#' Wraps [ggplot2::scale_fill_gradientn()]. For choropleth maps and heatmaps.
+#' Calls [ggplot2::scale_fill_gradientn()]. Use it for choropleth maps and heatmaps.
 #'
-#' `palette` takes any name from [nfhs5_palettes] or a character vector of
-#' hex colours.
+#' `palette` accepts a name from [nfhs5_palettes] or a character vector of
+#' hex colors.
 #'
-#' @param palette Name from [nfhs5_palettes] or a character vector of colours.
+#' @param palette Name from [nfhs5_palettes] or a character vector of colors.
 #'   Default `"sequential_blue"`. Diverging options: `"diverging"`,
 #'   `"diverging_spectral"`, `"diverging_rdylbu"`, `"diverging_piyg"`,
 #'   `"diverging_prgn"`, `"diverging_brbg"`.
-#' @param ... Passed to [ggplot2::scale_fill_gradientn()].
+#' @param ... Goes to [ggplot2::scale_fill_gradientn()].
 #' @return A ggplot2 scale.
 #' @export
 #' @seealso [scale_fill_nfhs5()], [scale_colour_nfhs5_c()], [nfhs5_palettes]
 #'
 #' @examples
-#' \dontrun{
-#' ggplot(map_sf, aes(fill = pct_anemic)) +
-#'   geom_sf() +
+#' library(ggplot2)
+#' grid <- expand.grid(x = 1:5, y = 1:5)
+#' grid$value <- grid$x * grid$y
+#' ggplot(grid, aes(x, y, fill = value)) +
+#'   geom_tile() +
 #'   scale_fill_nfhs5_c("sequential_warm")
 #'
-#' ggplot(map_sf, aes(fill = change)) +
-#'   geom_sf() +
-#'   scale_fill_nfhs5_c("diverging_spectral", midpoint = 0)
-#'
 #' scale_fill_nfhs5_c(c("#ffffff", "#08519C"))
-#' }
 scale_fill_nfhs5_c <- function(palette = "sequential_blue", ...) {
   ggplot2::scale_fill_gradientn(colours = .nfhs5_pal(palette), ...)
 }
 
 
-#' Continuous colour scale using an NFHS-5 sequential or diverging palette
+#' Continuous color scale with an NFHS-5 sequential or diverging palette
 #'
 #' @inheritParams scale_fill_nfhs5_c
 #' @return A ggplot2 scale.
 #' @export
 #'
 #' @examples
-#' \dontrun{
+#' library(ggplot2)
+#' df <- data.frame(x = 1:10, y = (1:10)^2, value = -4:5)
 #' ggplot(df, aes(x, y, colour = value)) +
 #'   geom_point() +
 #'   scale_colour_nfhs5_c("diverging_spectral")
-#' }
 scale_colour_nfhs5_c <- function(palette = "sequential_blue", ...) {
   ggplot2::scale_colour_gradientn(colours = .nfhs5_pal(palette), ...)
 }
@@ -215,36 +211,26 @@ scale_colour_nfhs5_c <- function(palette = "sequential_blue", ...) {
 
 #' Diverging fill scale centered at a midpoint
 #'
-#' Wraps [ggplot2::scale_fill_gradient2()] using the three anchor colours from
-#' `nfhs5_palettes$diverging` (blue-white-red). Use for choropleth maps where
-#' the colour ramp should be centred at a specific data value, such as the
-#' national mean.
+#' Calls [ggplot2::scale_fill_gradient2()] with the three anchor colors from
+#' `nfhs5_palettes$diverging` (blue-white-red). Use it for choropleth maps
+#' when the center of the color ramp must be at a specific data value, for
+#' example the national mean. The `midpoint` argument sets this value.
+#' [scale_fill_nfhs5_c()] does not have this argument.
 #'
-#' Unlike [scale_fill_nfhs5_c()], which wraps `scale_fill_gradientn()`, this
-#' function supports a `midpoint` argument that pins the neutral colour to a
-#' specific data value.
-#'
-#' @param midpoint Data value mapped to the mid colour (`"#F7F7F7"`). Default
+#' @param midpoint Data value for the middle color (`"#F7F7F7"`). Default
 #'   `0`.
-#' @param ... Passed to [ggplot2::scale_fill_gradient2()].
+#' @param ... Goes to [ggplot2::scale_fill_gradient2()].
 #'
 #' @return A ggplot2 scale.
 #' @export
 #' @seealso [scale_fill_nfhs5_c()], [nfhs5_palettes]
 #'
 #' @examples
-#' \dontrun{
-#' national_mean <- mean(state_df$prevalence)
-#'
-#' ggplot(map_sf, aes(fill = prevalence)) +
-#'   geom_sf(colour = "white", linewidth = 0.25) +
-#'   scale_fill_nfhs5_diverging(
-#'     midpoint = national_mean,
-#'     name     = "% prevalence",
-#'     na.value = "grey85",
-#'     labels   = scales::label_number(suffix = "%")
-#'   )
-#' }
+#' library(ggplot2)
+#' df <- data.frame(state = LETTERS[1:6], prevalence = c(31, 42, 38, 55, 27, 46))
+#' ggplot(df, aes(state, prevalence, fill = prevalence)) +
+#'   geom_col() +
+#'   scale_fill_nfhs5_diverging(midpoint = mean(df$prevalence), name = "% prevalence")
 scale_fill_nfhs5_diverging <- function(midpoint = 0, ...) {
   pal <- nfhs5_palettes$diverging
   ggplot2::scale_fill_gradient2(
@@ -259,21 +245,21 @@ scale_fill_nfhs5_diverging <- function(midpoint = 0, ...) {
 
 #' Percentage-formatted x axis
 #'
-#' Shorthand for `scale_x_continuous(labels = scales::label_number(suffix =
-#' "%"))`. Use wherever an x axis shows percentages (0-100 scale, not 0-1).
+#' Short form of `scale_x_continuous(labels = scales::label_number(suffix =
+#' "%"))`. Use it when an x axis shows percentages (0-100 scale, not 0-1).
 #'
-#' @param ... Passed to [ggplot2::scale_x_continuous()].
+#' @param ... Goes to [ggplot2::scale_x_continuous()].
 #' @return A ggplot2 scale.
 #' @export
 #' @seealso [scale_y_percent()]
 #'
 #' @examples
-#' \dontrun{
+#' library(ggplot2)
+#' df <- data.frame(rice_pct = c(20, 45, 70), diabetes_prev = c(8, 11, 15))
 #' ggplot(df, aes(rice_pct, diabetes_prev)) +
 #'   geom_point() +
 #'   scale_x_percent() +
 #'   scale_y_percent()
-#' }
 scale_x_percent <- function(...) {
   ggplot2::scale_x_continuous(labels = scales::label_number(suffix = "%"), ...)
 }
@@ -281,21 +267,20 @@ scale_x_percent <- function(...) {
 
 #' Percentage-formatted y axis
 #'
-#' Shorthand for `scale_y_continuous(labels = scales::label_number(suffix =
-#' "%"))`. Use wherever a y axis shows percentages (0-100 scale, not 0-1).
+#' Short form of `scale_y_continuous(labels = scales::label_number(suffix =
+#' "%"))`. Use it when a y axis shows percentages (0-100 scale, not 0-1).
 #'
-#' @param ... Passed to [ggplot2::scale_y_continuous()].
+#' @param ... Goes to [ggplot2::scale_y_continuous()].
 #' @return A ggplot2 scale.
 #' @export
 #' @seealso [scale_x_percent()]
 #'
 #' @examples
-#' \dontrun{
+#' library(ggplot2)
+#' df <- data.frame(rice_pct = c(20, 45, 70), diabetes_prev = c(8, 11, 15))
 #' ggplot(df, aes(rice_pct, diabetes_prev)) +
 #'   geom_point() +
-#'   scale_x_percent() +
 #'   scale_y_percent()
-#' }
 scale_y_percent <- function(...) {
   ggplot2::scale_y_continuous(labels = scales::label_number(suffix = "%"), ...)
 }
@@ -303,24 +288,22 @@ scale_y_percent <- function(...) {
 
 #' ggplot2 theme for NFHS-5 plots
 #'
-#' Built on [ggplot2::theme_minimal()]. Left-aligned bold titles, muted
-#' subtitles and captions, light major gridlines, no minor grid.
+#' Based on [ggplot2::theme_minimal()]. It has left-aligned bold titles, muted
+#' subtitles and captions, light major gridlines and no minor gridlines.
 #'
 #' @param base_size Base font size in points. Default `12`.
-#' @param base_family Base font family. Default `"Arial"`.
+#' @param base_family Base font family. Default `""`, the default of the graphics device.
 #'
 #' @return A [ggplot2::theme] object.
 #' @export
 #'
 #' @examples
-#' \dontrun{
 #' library(ggplot2)
 #' ggplot(mtcars, aes(wt, mpg)) +
 #'   geom_point() +
 #'   labs(title = "Example") +
 #'   theme_nfhs5()
-#' }
-theme_nfhs5 <- function(base_size = 12, base_family = "Arial") {
+theme_nfhs5 <- function(base_size = 12, base_family = "") {
   ggplot2::theme_minimal(base_size = base_size, base_family = base_family) %+replace%
     ggplot2::theme(
       plot.title = ggplot2::element_text(
@@ -341,7 +324,7 @@ theme_nfhs5 <- function(base_size = 12, base_family = "Arial") {
       axis.text = ggplot2::element_text(
         size = ggplot2::rel(0.85), colour = "#444444"
       ),
-      panel.grid.major = ggplot2::element_line(colour = "#e8e8e8", linewidth = 0.4),
+      panel.grid.major = ggplot2::element_line(colour = "#e8e8e8", linewidth = 0.4, inherit.blank = TRUE),
       panel.grid.minor = ggplot2::element_blank(),
       legend.position = "top",
       legend.title = ggplot2::element_blank(),
@@ -349,5 +332,37 @@ theme_nfhs5 <- function(base_size = 12, base_family = "Arial") {
       legend.text = ggplot2::element_text(size = ggplot2::rel(0.88)),
       strip.text = ggplot2::element_text(face = "bold", size = ggplot2::rel(0.9)),
       plot.margin = ggplot2::margin(12, 14, 10, 10)
+    )
+}
+
+
+#' ggplot2 theme for NFHS-5 choropleth maps
+#'
+#' [theme_nfhs5()] without axis text, axis titles or gridlines. On `geom_sf()`
+#' maps, the axis scale has no use.
+#'
+#' @param base_size Base font size in points. Default `12`.
+#' @param base_family Base font family. Default `""`, the default of the graphics device.
+#' @param legend_position Goes to `theme(legend.position = ...)`. Default
+#'   `"top"`.
+#'
+#' @return A [ggplot2::theme] object.
+#' @export
+#'
+#' @examples
+#' library(ggplot2)
+#' grid <- expand.grid(x = 1:5, y = 1:5)
+#' grid$value <- grid$x + grid$y
+#' ggplot(grid, aes(x, y, fill = value)) +
+#'   geom_tile() +
+#'   scale_fill_nfhs5_c("sequential_warm") +
+#'   theme_nfhs5_map()
+theme_nfhs5_map <- function(base_size = 12, base_family = "", legend_position = "top") {
+  theme_nfhs5(base_size = base_size, base_family = base_family) %+replace%
+    ggplot2::theme(
+      axis.text        = ggplot2::element_blank(),
+      axis.title       = ggplot2::element_blank(),
+      panel.grid       = ggplot2::element_blank(),
+      legend.position  = legend_position
     )
 }

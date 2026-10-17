@@ -1,0 +1,550 @@
+---
+title: "Getting Started: The NFHS-5 Sample Design and Survey Weights"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting Started: The NFHS-5 Sample Design and Survey Weights}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  fig.path = "images/getting-started-",
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 7,
+  fig.height = 4.5,
+  dpi = 300,
+  out.width = "100%"
+)
+options(survey.lonely.psu = "adjust", cli.num_colors = 1)
+```
+
+The sample design of NFHS-5 controls how you calculate each number. This
+vignette shows who NFHS-5 selected, who gave answers, what a survey weight
+is, and why a textbook standard error is too small for NFHS-5. Each step
+ends with its code.
+
+The information about the design comes from the NFHS-5 national report
+(Volume I, Chapter 1, and Volume II, Appendix A) and the India fact sheet
+compendium. If the data can show that a fact is correct, the code below
+shows it.
+
+```{r packages, message = FALSE}
+library(nfhs5)
+library(dplyr)
+library(ggplot2)
+
+con <- nfhs5_connect("~/data/nfhs5")
+```
+
+```{r diagram-helpers, include = FALSE}
+blue <- nfhs5_colours[["Urban"]]
+orange <- nfhs5_colours[["Mothers"]]
+source_note <- "Source: NFHS-5 (2019-21)."
+diagram_theme <- theme_void(base_size = 11) +
+  theme(plot.title = element_text(face = "bold", size = 13),
+        plot.subtitle = element_text(colour = "grey35"),
+        plot.caption = element_text(colour = "grey50", size = 8),
+        plot.margin = margin(10, 10, 10, 10))
+plain_theme <- theme_nfhs5(base_size = 9) + theme(panel.grid = element_blank())
+# Show the TRUE bars in a color and the FALSE bars in gray
+highlight_fill <- function(colour) scale_fill_manual(values = c(`FALSE` = "grey72", `TRUE` = colour), guide = "none")
+```
+
+## The sample
+
+NFHS-5 did not select households at random from one
+large list. It selected them in stages, and it gave some types of household
+a higher chance of selection than other types. These two facts change how
+you analyze the data.
+
+NFHS-5 interviewed 636,699 households, 724,115 women and 101,839 men. The
+fieldwork had two phases: 17 June 2019 to 30 January 2020, and 2 January
+2020 to 30 April 2021. The design gives estimates for India, for the 28 states
+and 8 union territories, and for the 707 districts.
+
+## How NFHS-5 selected its households
+
+The sample is a *stratified two-stage cluster sample*. Each word is one
+step in the diagram.
+
+```{r diagram-design, echo = FALSE, fig.height = 8.5, fig.alt = "Diagram of the NFHS-5 sample design. India has 707 districts. Each district has urban and rural strata. Stage 1 selects clusters. Stage 2 selects 22 households in each cluster."}
+steps <- tibble::tribble(
+  ~y, ~label, ~note, ~tag,
+  14, "India", "28 states and 8 union territories.", "",
+  12, "707 districts", "Each district has its own sample.", "",
+  10, "Urban and rural strata in each district", "The survey also divides rural areas by village size and SC/ST percentage.", "stratified",
+  8, "Clusters (PSUs)", "A cluster is a village (rural) or a census enumeration block (urban) from the 2011 Census.\nA larger cluster has a higher probability of selection (PPS).", "stage 1",
+  6, "Segments of large clusters", "The survey divides a cluster of 300 or more households into segments of 100-150.\nThen it selects two segments.", "",
+  4, "22 households in each cluster", "The survey team makes a list of all households. Then it selects 22 at equal intervals.", "stage 2",
+  2, "Interviews with all eligible persons", "All women 15-49 who stayed in the household the night before.\nIn state-module households, also all men 15-54.", ""
+)
+ggplot(steps) +
+  geom_segment(data = steps[-nrow(steps), ], aes(x = 0.05, xend = 0.05, y = y - 1.25, yend = y - 1.7),
+               arrow = arrow(length = unit(0.16, "cm")), colour = "grey55") +
+  geom_label(aes(x = 0, y = y, label = label), hjust = 0, fill = blue, colour = "white", fontface = "bold",
+             linewidth = 0, size = 3.7, label.padding = unit(0.35, "lines")) +
+  geom_text(aes(x = 0.01, y = y - 0.55, label = note), hjust = 0, vjust = 1, size = 3, colour = "grey25", lineheight = 0.95) +
+  geom_text(aes(x = -0.03, y = y, label = tag), hjust = 1, size = 3.4, colour = orange, fontface = "bold") +
+  scale_x_continuous(limits = c(-0.3, 1)) +
+  scale_y_continuous(limits = c(0.4, 14.5)) +
+  labs(title = "From India to a household: the NFHS-5 sample design",
+       caption = "Source: NFHS-5 national report, Volume I, section 1.2, and Volume II, Appendix A.") +
+  diagram_theme
+```
+
+The design has three primary parts.
+
+**Strata** make sure that the sample includes all areas. NFHS-5 divided
+each district into an urban part and a rural part, and took a separate
+sample from each part. Thus, the sample cannot miss a district, or an urban
+or rural area, by chance. NFHS-5 also sorted the rural villages before
+selection. The sort used village size, the share of Scheduled Caste and
+Scheduled Tribe population, and female literacy. This makes sure that the
+sample includes all types of village.
+
+**Clusters** make the fieldwork possible. Interviews of 22 households in one
+village cost much less than interviews in different parts of a district. But neighbors are almost the same as each other, and
+this increases the standard errors (refer to the section below).
+
+**Two stages with probability proportional to size** give each household
+in a stratum the same chance of selection. In stage 1, NFHS-5 selects a
+large village more frequently. In stage 2, NFHS-5 selects a smaller share of
+the households in a large village. The two effects cancel each other:
+
+```{r diagram-pps, echo = FALSE, fig.height = 3.8, fig.alt = "Bar charts for three villages with 100, 400 and 1,000 households. A larger village has a higher probability of selection. Each of its households has a lower probability. The total probability is 0.44% for each household."}
+# An example stratum: 10,000 households, and PPS selects 2 villages
+steps <- c(pick = "Probability that the survey\nselects the village", within = "Probability that the survey selects\na household in a selected village",
+           overall = "Total probability\nfor a household")
+villages <- tibble::tibble(size = c(100, 400, 1000)) |>
+  mutate(pick = 2 * size / 10000, within = 22 / size, overall = pick * within) |>
+  tidyr::pivot_longer(-size, names_to = "step", values_to = "p") |>
+  mutate(step = factor(step, levels = names(steps), labels = steps),
+         village = factor(paste(scales::comma(size), "households"), levels = paste(scales::comma(c(100, 400, 1000)), "households")))
+ggplot(villages, aes(village, p, fill = step == steps[["overall"]])) +
+  geom_col(width = 0.6) +
+  geom_text(aes(label = scales::percent(p, accuracy = 0.01)), vjust = -0.4, size = 3) +
+  facet_wrap(~step, scales = "free_y") +
+  highlight_fill(orange) +
+  scale_x_discrete(labels = function(x) sub(" ", "\n", x)) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.2))) +
+  labs(x = NULL, y = NULL,
+       title = "A large village has a higher probability of selection,\nbut each of its households has a lower probability",
+       subtitle = "An example stratum with 10,000 households and three villages of different sizes.\nThe survey selects 2 villages, and then 22 households in each village.",
+       caption = "Example of the NFHS-5 selection rule. These are not real data.") +
+  plain_theme +
+  theme(axis.text.y = element_blank(), strip.text = element_text(size = 8.5))
+```
+
+In a stratum, each household had almost the same chance, 0.44% in this
+example. Between strata, the chances are very different. Survey weights
+correct for this difference.
+
+The numbers in the data agree with the report. Most clusters have
+approximately 22 households, and approximately 30,000 clusters are in 2,710
+strata.
+
+```{r design-in-data}
+nfhs5_table(con, "household") |>
+  summarise(
+    households = n(),
+    clusters = n_distinct(hv001),
+    strata = n_distinct(hv022),
+    districts = n_distinct(shdist)
+  ) |>
+  collect()
+
+nfhs5_table(con, "household") |>
+  count(hv001) |>
+  summarise(median_households_per_cluster = median(n, na.rm = TRUE)) |>
+  collect()
+```
+
+The report gives 30,456 selected clusters and 30,198 clusters with
+completed fieldwork. The released household file has 30,170 cluster
+numbers.
+
+## Two questionnaires in one survey: district and state modules
+
+For some topics, NFHS-5 gives only state-level estimates: sexual behavior,
+husband's background and women's work, HIV/AIDS knowledge, and domestic
+violence. For these topics, NFHS-5 used a longer questionnaire in a
+subsample of 15% of households, the *state module*. NFHS-5 interviewed men
+only in these households. For the subsample, NFHS-5 selected 30% of clusters
+at random. In each of these clusters, it selected one household in two.
+
+```{r diagram-modules, echo = FALSE, fig.height = 3.6, fig.alt = "Grid of 10 clusters with 22 households each. In 3 clusters, one household in two has the state module."}
+set.seed(5)
+state_clusters <- sort(sample(1:10, 3))
+grid <- expand.grid(household = 1:22, cluster = 1:10) |>
+  mutate(state_module = cluster %in% state_clusters & household %% 2 == 0)
+ggplot(grid, aes(household, factor(cluster, levels = 10:1), fill = state_module)) +
+  geom_tile(colour = "white", linewidth = 0.6) +
+  scale_fill_manual(values = c("grey80", orange), labels = c("District module only", "State module (long questionnaire and interviews with men)")) +
+  coord_fixed() +
+  labs(x = "22 selected households in each cluster", y = "10 clusters", fill = NULL,
+       title = "3 in 10 clusters, and 1 in 2 households in each cluster: a 15% subsample",
+       caption = "Example of the rule in the NFHS-5 national report, section 1.2.") +
+  plain_theme +
+  theme(axis.text = element_blank(), legend.position = "top")
+```
+
+The data show that the rule operated correctly. `hv027` identifies the
+households selected for the men's interview:
+
+```{r state-module-in-data}
+households <- nfhs5_table(con, "household")
+everyone <- households |> summarise(households = n(), clusters = n_distinct(hv001)) |> collect()
+state_module <- households |> filter(hv027 == 1) |> summarise(households = n(), clusters = n_distinct(hv001)) |> collect()
+state_module / everyone
+```
+
+Thus, an indicator from state-module questions (men's indicators,
+domestic violence, women's empowerment) has a much smaller sample. NFHS-5
+gives these indicators only for states and India, not for districts.
+
+## Who is in the data
+
+### Usual residents and visitors
+
+The household questionnaire lists all usual residents of the household
+*and* all visitors who slept there the night before. Two flags identify each
+group, and they give two different populations:
+
+* **de jure** (`hv102 == 1`): all usual residents, also those who did not
+  sleep there last night.
+* **de facto** (`hv103 == 1`): all persons who slept there last night,
+  residents or visitors.
+
+```{r roster}
+members <- nfhs5_table(con, "household_member") |>
+  summarise(
+    resident_slept_here = sum(as.integer(hv102 == 1 & hv103 == 1), na.rm = TRUE),
+    resident_away = sum(as.integer(hv102 == 1 & hv103 == 0), na.rm = TRUE),
+    visitor = sum(as.integer(hv102 == 0 & hv103 == 1), na.rm = TRUE),
+    eligible_women = sum(as.integer(hv117 == 1), na.rm = TRUE),
+    eligible_men = sum(as.integer(hv118 == 1), na.rm = TRUE)
+  ) |>
+  collect()
+members[c("resident_slept_here", "resident_away", "visitor")]
+```
+
+```{r diagram-roster, echo = FALSE, fig.height = 2.4, fig.alt = "Stacked bar of all household members in the roster, in three groups: usual residents who slept here, usual residents who did not sleep here, and visitors who slept here. The de jure population is the usual residents. The de facto population is all persons who slept here last night."}
+groups <- c(resident_away = "Usual resident, did not sleep here", resident_slept_here = "Usual resident, slept here",
+            visitor = "Visitor who slept here")
+roster <- tibble::tibble(group = factor(groups, levels = groups), n = unlist(members[names(groups)]))
+total <- sum(roster$n)
+ggplot(roster, aes(x = n, y = "", fill = group)) +
+  geom_col(width = 0.5) +
+  annotate("segment", x = 0, xend = members$resident_away + members$resident_slept_here, y = 1.42, yend = 1.42, colour = blue, linewidth = 1) +
+  annotate("text", x = 0, y = 1.6, label = "de jure: usual residents", hjust = 0, size = 3.2, colour = blue, fontface = "bold") +
+  annotate("segment", x = members$resident_away, xend = total, y = 0.58, yend = 0.58, colour = orange, linewidth = 1) +
+  annotate("text", x = total, y = 0.4, label = "de facto: slept here last night", hjust = 1, size = 3.2, colour = orange, fontface = "bold") +
+  scale_fill_manual(values = c(scales::alpha(blue, 0.4), "grey72", scales::alpha(orange, 0.5))) +
+  scale_x_continuous(labels = scales::label_comma(), expand = expansion(mult = c(0, 0.02))) +
+  scale_y_discrete(expand = expansion(add = c(0.9, 0.9))) +
+  labs(x = "Household members in the roster", y = NULL, fill = NULL, caption = source_note) +
+  plain_theme +
+  theme(legend.position = "top")
+```
+
+Each fact sheet indicator uses one of the two populations. Population and
+household indicators, for example electricity or sanitation, are de jure.
+Indicators from measurements, for example child stunting or anemia, are de
+facto. NFHS-5 measured only the persons who were present. When
+you calculate a fact sheet indicator, use the same population.
+`nfhs5_explain()` shows the population for each fact sheet indicator.
+
+### Who was eligible for an interview
+
+NFHS-5 gave the women's questionnaire to all women age 15-49 who slept in
+the household the night before. It gave the men's questionnaire to men age
+15-54 in the state-module households. The eligibility flags in the household
+roster give the same counts as Table 1.1 of the report:
+
+```{r eligibility}
+members[c("eligible_women", "eligible_men")]
+```
+
+The domestic violence module had one more rule. In each state-module
+household, NFHS-5 selected one woman age 18-49 at random for this module,
+for her privacy and safety. `v044` records the selection.
+
+### Who answered
+
+Not all selected persons gave answers. The response rate was high, but it
+was not 100%. It was lower for men than for women:
+
+```{r diagram-response, echo = FALSE, fig.height = 3.4, fig.alt = "Bar charts of the selected, occupied, eligible and interviewed numbers for households, women and men. NFHS-5 interviewed 98% of the occupied households, 97% of the eligible women and 92% of the eligible men."}
+# Table 1.1 of the NFHS-5 national report
+response <- tibble::tribble(
+  ~group, ~step, ~n,
+  "Households", "Selected", 664972,
+  "Households", "Occupied", 653144,
+  "Households", "Interviewed", 636699,
+  "Women 15-49", "Eligible", 747176,
+  "Women 15-49", "Interviewed", 724115,
+  "Men 15-54", "Eligible", 111179,
+  "Men 15-54", "Interviewed", 101839
+) |>
+  mutate(group = factor(group, levels = unique(group)),
+         step = factor(step, levels = c("Interviewed", "Eligible", "Occupied", "Selected")))
+ggplot(response, aes(n, step, fill = step == "Interviewed")) +
+  geom_col(width = 0.65) +
+  geom_text(aes(label = scales::comma(n)), hjust = -0.1, size = 3) +
+  facet_wrap(~group, ncol = 1, scales = "free_y") +
+  highlight_fill(blue) +
+  scale_x_continuous(labels = scales::label_comma(), expand = expansion(mult = c(0, 0.15))) +
+  labs(x = NULL, y = NULL, title = "NFHS-5 interviewed 98% of households, 97% of women and 92% of men",
+       caption = "Source: NFHS-5 national report, Table 1.1 (unweighted).") +
+  plain_theme +
+  theme(axis.text.x = element_blank(), strip.text = element_text(hjust = 0))
+```
+
+## Survey weights
+
+### What a weight is
+
+A survey weight is the number of persons (or households) for which one
+respondent counts. If a household had a 1-in-500 chance of selection, it
+counts for approximately 500 households. Thus, its answers must count 500
+times.
+
+NFHS-5 calculates the weight from the two stages of selection (Volume II,
+Appendix A). For a household in cluster *i* of stratum *h*:
+
+* the chance of selection of its cluster is P1 = (clusters selected in the
+  stratum × households in the cluster) ÷ households in the stratum. If
+  NFHS-5 divided the cluster into segments, multiply P1 by the share of the
+  cluster's households in the selected segments.
+* the chance of selection in the cluster is P2 = households selected ÷
+  households listed.
+* its *design weight* is 1 ÷ (P1 × P2).
+
+NFHS-5 then adjusts the design weight for non-response, separately for
+households, women and men. In a stratum where NFHS-5 interviewed 9 of 10
+eligible women, each interviewed woman also counts for the tenth woman. A separate domestic violence weight corrects for the selection of
+only one woman in each household for that module.
+
+### Why NFHS-5 uses weights
+
+Each district got approximately the same number of clusters: 42 in most
+states, and 45 in seven states for more precision (Arunachal Pradesh, Bihar,
+Jharkhand, Madhya Pradesh, Rajasthan, Uttar Pradesh and Uttarakhand). Thus,
+a large district and a small district got almost the same sample size. A
+person in a small district or state had a much higher chance of an
+interview.
+
+```{r sample-vs-weighted}
+state_shares <- nfhs5_table(con, "individual") |>
+  group_by(v024) |>
+  summarise(interviewed = n(), weighted = sum(v005, na.rm = TRUE) / 1e6) |>
+  collect() |>
+  mutate(
+    share_of_sample = 100 * interviewed / sum(interviewed),
+    share_of_women = 100 * weighted / sum(weighted)
+  ) |>
+  nfhs5_decode(con, v024, table = "individual")
+```
+
+```{r diagram-shares, echo = FALSE, fig.height = 8, fig.alt = "Dot plot for each state of its percentage of the interviewed women and its weighted percentage of all women in India. Small states, for example Arunachal Pradesh, have a higher percentage of the sample than of the population. Large states, for example West Bengal, have a lower percentage."}
+state_shares |>
+  mutate(state = reorder(v024_label, share_of_women)) |>
+  ggplot(aes(y = state)) +
+  geom_segment(aes(x = share_of_sample, xend = share_of_women, yend = state), colour = "grey70", linewidth = 0.8) +
+  geom_point(aes(x = share_of_sample, colour = "Percentage of interviewed women"), size = 2.2) +
+  geom_point(aes(x = share_of_women, colour = "Percentage of all women in India (weighted)"), size = 2.2) +
+  scale_colour_manual(values = c("Percentage of interviewed women" = "grey45", "Percentage of all women in India (weighted)" = orange)) +
+  scale_x_percent() +
+  labs(x = NULL, y = NULL, colour = NULL,
+       title = "Small states have a higher percentage of the sample than of the population.\nLarge states have a lower percentage.",
+       subtitle = "For each state: its percentage of the interviewed women, and its percentage of all women in India",
+       caption = "Source: NFHS-5 (2019-21), women age 15-49. The weighted percentage uses v005.") +
+  theme_nfhs5(base_size = 9) +
+  theme(legend.position = "top")
+```
+
+Arunachal Pradesh gave 2.7% of the interviewed women but has less than
+0.1% of India's women. West Bengal gave 3.0% and has 8.3%. An unweighted
+average gives Arunachal Pradesh too much effect. The weights make the sample
+agree with the population of India.
+
+Urban and rural areas have the same problem. For example, calculate the
+share of women in towns and cities:
+
+```{r urban-share}
+nfhs5_table(con, "individual") |>
+  summarise(
+    unweighted = 100 * mean(as.integer(v025 == 1), na.rm = TRUE),
+    weighted = 100 * sum(v005 * as.integer(v025 == 1), na.rm = TRUE) / sum(v005, na.rm = TRUE)
+  ) |>
+  collect()
+```
+
+Without weights, a quarter of women are urban. The correct result is
+approximately one third.
+
+### How to use weights correctly
+
+The files keep the weights as whole numbers with six implied decimals.
+Divide them by 1,000,000. The weights are also *normalized*: the weighted
+number of cases is equal to the number of interviews for all of India.
+
+```{r weights-normalised}
+summarise(state_shares, women = sum(interviewed), sum_of_weights = sum(weighted))
+```
+
+Normalized weights are correct for means, proportions and ratios. Almost
+all analyses use only these. Normalized weights are not correct for
+population totals ("how many million women are anemic") or to combine
+NFHS-5 with a different survey. For these, multiply the weights by the
+population that they count for.
+
+Each file has its own weight. Each weight has a national version and a
+state version (Volume II, Table 2 gives the state weights as `shv005`,
+`sv005`, `smv005` and `sd005`):
+
+```{r weights-table, echo = FALSE}
+knitr::kable(tibble::tribble(
+  ~`File in this package`, ~`National weight`, ~`State weight`, ~`Use for`,
+  "household, household_member", "hv005", "shweight", "households and household members",
+  "individual, births, children", "v005", "sweight", "women and their children",
+  "men", "mv005", "smweight", "men (state module)",
+  "individual (domestic violence)", "d005", "sdweight", "domestic violence questions",
+  "household_member (men's subsample)", "hv028", "shmweight", "household members in state-module households"
+))
+```
+
+Use the national weight for India and the state weight for states and
+districts. `nfhs5_svydesign()` uses the national weight of its input file.
+To use a different weight, use the `weight` argument, for example
+`nfhs5_svydesign(df, weight = "d005")` for domestic violence indicators. In
+a state, the two weights are proportional, so both weights give the same
+state percentages. The state weight only makes the weighted number
+of cases equal to the sample size of that state.
+
+## Standard errors: neighbors are almost the same
+
+The design also has an effect on uncertainty. A textbook standard error
+assumes an independent selection of each respondent. NFHS-5 selected
+respondents in groups of 22 from the same neighborhood. Neighbors use the
+same wells, schools and health centers, and have almost the same incomes.
+Thus, 22 neighbors give less information than 22 strangers, and the actual
+uncertainty is larger.
+
+`nfhs5_svydesign()` gives the design to the
+[survey](https://cran.r-project.org/package=survey) package: weights
+(`v005`), clusters (`v021`) and strata (`v022`). For the share of women with
+ten or more years of school, compare its standard error with the naive one:
+
+```{r design-effect}
+women <- nfhs5_table(con, "individual") |>
+  select(v005, v021, v022, v133) |>
+  collect() |>
+  mutate(school_10_years = as.integer(v133 >= 10 & v133 < 98))
+
+design <- nfhs5_svydesign(women)
+estimate <- survey::svymean(~school_10_years, design)
+estimate
+
+p <- mean(women$school_10_years)
+se <- c(naive = sqrt(p * (1 - p) / nrow(women)), design = survey::SE(estimate)[[1]])
+se
+se[["design"]] / se[["naive"]]
+```
+
+The design-based standard error is approximately 2.5 times the naive
+standard error. This ratio is the *design effect* (DEFT). The national
+report gives it for its primary indicators. If you ignore the design effect,
+your confidence intervals will be too small. You will also find
+"significant" differences that do not exist.
+
+```{r diagram-ci, echo = FALSE, fig.height = 2.4, fig.alt = "Two 95% confidence intervals for the percentage of women age 15-49 with 10 or more years of school. The interval with the survey design is approximately 2.5 times wider than the interval without the survey design."}
+methods <- c("Without the survey design (simple random sample)", "With the survey design (nfhs5_svydesign)")
+ci <- tibble::tibble(method = factor(methods, levels = methods), est = 100 * coef(estimate)[[1]], se = 100 * se)
+ggplot(ci, aes(est, method)) +
+  geom_errorbar(aes(xmin = est - 1.96 * se, xmax = est + 1.96 * se, colour = method), width = 0.25, linewidth = 1, orientation = "y") +
+  geom_point(size = 2.5) +
+  scale_colour_manual(values = c("grey55", orange), guide = "none") +
+  scale_x_percent() +
+  labs(x = "Women age 15-49 with 10 or more years of school, 95% confidence interval", y = NULL, caption = source_note) +
+  theme_nfhs5(base_size = 9)
+```
+
+## From a question to a number
+
+These steps change a question into a correct estimate. They
+agree with the DHS *Guide to DHS Statistics*.
+
+1. **Make the indicator** the same as NFHS-5: who is in the numerator, and
+   who is in the denominator.
+2. **Keep only the denominator population**: the correct age range, the
+   correct module, de jure or de facto.
+3. **Make the numerator** from the coded answers.
+4. **Make a decision about missing and "don't know" codes**. Do not ignore them.
+5. **Apply the weight** for the file and level that you use.
+6. **Give the design** (weights, clusters, strata) for standard errors.
+
+For each fact sheet indicator, `nfhs5_explain()` shows steps 1-4 in clear
+words. It also shows how many persons each rule keeps and removes:
+
+```{r explain}
+nfhs5_explain("anaemia_women", con)
+```
+
+*Domains* contain steps 1-4: `nfhs5_domain(con, "anemia")` returns the
+anemia variables and the survey design columns. Then steps 5 and 6 are one
+call each. This is the same estimate with a confidence interval, and by
+state:
+
+```{r estimate, fig.height = 7.5, fig.alt = "Bar chart of the percentage of women age 15-49 with anemia in each state, from the highest to the lowest. Each bar has a 95% confidence interval."}
+anaemia <- nfhs5_domain(con, "anemia") |>
+  collect() |>
+  mutate(anaemic = nfhs5_anemic(v457))
+
+# Keep the women with a test result. subset() keeps all clusters in the design.
+anaemia_design <- nfhs5_svydesign(anaemia) |> subset(!is.na(anaemic))
+survey::svyciprop(~anaemic, anaemia_design)
+
+nfhs5_svyby(anaemia_design, ~anaemic, ~v024) |>
+  nfhs5_decode(con, v024, table = "individual") |>
+  nfhs5_plot_ranked_bar(anaemic) +
+  scale_y_percent() +
+  labs(y = "Women age 15-49 with anemia (%), with 95% confidence interval", caption = source_note)
+```
+
+## The files and how they connect
+
+The survey answers are in *recode* files, one for each unit of analysis.
+Each file has the IDs that are necessary to join it to the other files:
+
+```{r files-table, echo = FALSE}
+knitr::kable(tibble::tribble(
+  ~`Table in this package`, ~`DHS recode`, ~`One row per`, ~`Key IDs`,
+  "household", "HR", "household", "hhid, or hv001 (cluster) and hv002 (household)",
+  "household_member", "PR", "person listed in the household", "hhid, hvidx (line number)",
+  "individual", "IR", "woman interviewed", "caseid, or v001, v002 and v003 (line number)",
+  "men", "MR", "man interviewed", "mcaseid, or mv001, mv002 and mv003",
+  "births", "BR", "child ever born to an interviewed woman", "caseid, bidx (birth order)",
+  "children", "KR", "child below age 5 of an interviewed woman", "caseid, bidx",
+  "couples", "CR", "married couple, both interviewed", "caseid (wife), and mv001 and mv003 (husband)",
+  "fieldworker", "FW", "fieldworker", "fw101 (fieldworker code)"
+))
+```
+
+`nfhs5_views()` lists prepared joins, for example `mother_child` (each
+child with the mother's interview). With these views, most analyses do not
+use a manual join. The files keep dates as *century month codes* (months since January
+1900). `nfhs5_cmc_year()` and `nfhs5_cmc_month()` convert them.
+
+## More information
+
+* `vignette("variable-discovery")`: find the variables for your question.
+* `vignette("reproducing-factsheets")`: all fact sheet indicators,
+  calculated again, and the errors that users frequently make.
+* `vignette("for-stata-users")`: the same steps for Stata users.
+
+```{r disconnect, include = FALSE}
+nfhs5_disconnect(con)
+```

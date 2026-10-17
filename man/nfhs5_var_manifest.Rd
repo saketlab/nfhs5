@@ -9,23 +9,23 @@ nfhs5_var_manifest(con, table = NULL, include_empty = FALSE)
 \arguments{
 \item{con}{Connection from \code{\link[=nfhs5_connect]{nfhs5_connect()}}.}
 
-\item{table}{Table name to restrict to, or \code{NULL} for all tables.}
+\item{table}{Table name to use, or \code{NULL} for all tables.}
 
-\item{include_empty}{Include DHS recode slots India did not field
-(labels beginning \verb{na - }, which are 100\% missing). Default \code{FALSE}.}
+\item{include_empty}{Include the DHS recode slots that India did not field
+(labels that start with \verb{na - }, which are 100\% missing). Default \code{FALSE}.}
 }
 \value{
 Tibble with columns \code{table_name}, \code{variable}, \code{variable_label},
-\code{topic}. \code{topic} labels come from the NFHS-5 Women's Questionnaire
-section headings (verified from the questionnaire PDF). Marriage variables
-appear under "Marriage and cohabitation" even though they map to the 5xx
-variable range; this is the DHS standard recode convention.
+\code{topic}, \code{populated}. The \code{topic} labels are the section headings of the
+NFHS-5 Women's Questionnaire (taken from the questionnaire PDF). Marriage
+variables are in "Marriage and cohabitation", but they are in the 5xx
+variable range. This is the standard DHS recode convention.
 }
 \description{
-Returns one row per variable with its label and questionnaire section topic.
-Use this as the input to a text-embedding and dimensionality-reduction
-pipeline. The \code{topic} column lets you colour an embedding plot by section
-without needing to cluster first.
+Returns one row for each variable, with its label and the topic of its
+questionnaire section. Use it as the input to a pipeline for text embedding
+and dimensionality reduction. With the \code{topic} column, you can give each
+section a color in an embedding plot. It is not necessary to cluster first.
 }
 \details{
 \subsection{Embedding workflow}{
@@ -37,7 +37,7 @@ library(ggrepel)
 
 manifest <- nfhs5_var_manifest(con, table = "individual")
 
-# Compute text embeddings
+# Calculate text embeddings
 # With \{rollama\} (local Ollama):
 # emb_mat <- rollama::embed_text(manifest$variable_label)
 #
@@ -50,7 +50,7 @@ manifest <- nfhs5_var_manifest(con, table = "individual")
 # 2-D layout
 coords <- umap(emb_mat, n_neighbors = 15, min_dist = 0.1)
 
-# Plot coloured by questionnaire section
+# Plot with one color for each questionnaire section
 manifest |>
   dplyr::mutate(x = coords[, 1], y = coords[, 2]) |>
   ggplot(aes(x, y, colour = topic, label = variable)) +
@@ -59,7 +59,7 @@ manifest |>
   theme_nfhs5() +
   labs(title = "NFHS-5 variables by questionnaire section", colour = "section")
 
-# Inspect one section
+# Examine one section
 manifest |>
   dplyr::filter(topic == "Reproductive history") |>
   dplyr::pull(variable_label)
@@ -67,14 +67,11 @@ manifest |>
 }
 }
 \examples{
-\dontrun{
+\dontshow{if (!is.null(getOption("nfhs5.data_dir"))) withAutoprint(\{ # examplesIf}
+con <- nfhs5_connect()
 manifest <- nfhs5_var_manifest(con)
-nrow(manifest) # ~3 000 variables across all tables
-
-# Individual recode only
 nfhs5_var_manifest(con, table = "individual")
-
-# Count variables per section
 dplyr::count(manifest, topic, sort = TRUE)
-}
+nfhs5_disconnect(con)
+\dontshow{\}) # examplesIf}
 }

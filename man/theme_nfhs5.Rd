@@ -4,26 +4,24 @@
 \alias{theme_nfhs5}
 \title{ggplot2 theme for NFHS-5 plots}
 \usage{
-theme_nfhs5(base_size = 12, base_family = "Arial")
+theme_nfhs5(base_size = 12, base_family = "")
 }
 \arguments{
 \item{base_size}{Base font size in points. Default \code{12}.}
 
-\item{base_family}{Base font family. Default \code{"Arial"}.}
+\item{base_family}{Base font family. Default \code{""}, the default of the graphics device.}
 }
 \value{
 A \link[ggplot2:theme]{ggplot2::theme} object.
 }
 \description{
-Built on \code{\link[ggplot2:theme_minimal]{ggplot2::theme_minimal()}}. Left-aligned bold titles, muted
-subtitles and captions, light major gridlines, no minor grid.
+Based on \code{\link[ggplot2:theme_minimal]{ggplot2::theme_minimal()}}. It has left-aligned bold titles, muted
+subtitles and captions, light major gridlines and no minor gridlines.
 }
 \examples{
-\dontrun{
 library(ggplot2)
 ggplot(mtcars, aes(wt, mpg)) +
   geom_point() +
   labs(title = "Example") +
   theme_nfhs5()
-}
 }

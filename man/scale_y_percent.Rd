@@ -7,21 +7,20 @@
 scale_y_percent(...)
 }
 \arguments{
-\item{...}{Passed to \code{\link[ggplot2:scale_y_continuous]{ggplot2::scale_y_continuous()}}.}
+\item{...}{Goes to \code{\link[ggplot2:scale_y_continuous]{ggplot2::scale_y_continuous()}}.}
 }
 \value{
 A ggplot2 scale.
 }
 \description{
-Shorthand for \code{scale_y_continuous(labels = scales::label_number(suffix = "\%"))}. Use wherever a y axis shows percentages (0-100 scale, not 0-1).
+Short form of \code{scale_y_continuous(labels = scales::label_number(suffix = "\%"))}. Use it when a y axis shows percentages (0-100 scale, not 0-1).
 }
 \examples{
-\dontrun{
+library(ggplot2)
+df <- data.frame(rice_pct = c(20, 45, 70), diabetes_prev = c(8, 11, 15))
 ggplot(df, aes(rice_pct, diabetes_prev)) +
   geom_point() +
-  scale_x_percent() +
   scale_y_percent()
-}
 }
 \seealso{
 \code{\link[=scale_x_percent]{scale_x_percent()}}

@@ -1,0 +1,127 @@
+"indicator","name","topic","label","status","note"
+1,"women_ever_attended_school","Population","Female population age 6 years and above who ever attended school","reproduces",
+2,"population_under_15","Population","Population below age 15 years","reproduces",
+3,"sex_ratio","Population","Sex ratio of the total population (females per 1,000 males)","reproduces",
+4,"sex_ratio_at_birth","Population","Sex ratio at birth for children born in the last five years (females per 1,000 males)","approximate","Small difference for India. In the smallest union territories, 50 or more points different."
+5,"birth_registration","Registration","Children under age 5 years whose birth was registered with the civil authority","reproduces",
+6,"death_registration","Registration","Deaths in the last 3 years registered with the civil authority","close","One row for each death in the household death roster. An unknown month of death becomes month 6."
+7,"electricity","Household","Population living in households with electricity","reproduces",
+8,"improved_water","Household","Population living in households with an improved drinking-water source","reproduces",
+9,"improved_sanitation","Household","Population living in households that use an improved sanitation facility","reproduces",
+10,"clean_cooking_fuel","Household","Households using clean fuel for cooking","reproduces",
+11,"iodized_salt","Household","Households using iodized salt","reproduces",
+12,"health_insurance","Household","Households with any usual member covered under a health insurance/financing scheme","approximate","Matches for India and the phase-2 states. Some phase-1 fact sheets are lower than the final data."
+13,"preprimary_school","Household","Children age 5 years who attended pre-primary school during the school year 2019-20","approximate","Grade 0 of the current school year gives a value that is a little too high."
+14,"women_literate","Education","Women who are literate","reproduces","Phase-1 fact sheets (Dec 2020) counted each woman who went to secondary school as literate. Phase-2 and India use 'completed standard 9 or can read a sentence'."
+15,"men_literate","Education","Men who are literate","reproduces","Phase-1 fact sheets used a more loose literacy rule. Refer to women_literate."
+16,"women_10yrs_school","Education","Women with 10 or more years of schooling","reproduces",
+17,"men_10yrs_school","Education","Men with 10 or more years of schooling","reproduces",
+18,"women_internet","Education","Women who have ever used the internet","reproduces",
+19,"men_internet","Education","Men who have ever used the internet","reproduces",
+20,"women_married_before_18","Marriage and fertility","Women age 20-24 years married before age 18 years","reproduces","Uses the date of marriage (s308c), not the date when the couple started to live together (v511). In India, that date is often after the gauna ceremony."
+21,"men_married_before_21","Marriage and fertility","Men age 25-29 years married before age 21 years","close","Uses the date of marriage (sm223c), not the date when the couple started to live together (mv511)."
+23,"teen_mothers_or_pregnant","Marriage and fertility","Women age 15-19 years who were already mothers or pregnant at the time of the survey","reproduces",
+28,"contraception_any","Family planning","Currently married women using: any method","reproduces",
+29,"contraception_modern","Family planning","Currently married women using: any modern method","reproduces",
+30,"female_sterilization","Family planning","Currently married women using: female sterilization","reproduces",
+31,"male_sterilization","Family planning","Currently married women using: male sterilization","reproduces",
+32,"iud","Family planning","Currently married women using: IUD/PPIUD","reproduces",
+33,"pill","Family planning","Currently married women using: pill","reproduces",
+34,"condom","Family planning","Currently married women using: condom","reproduces",
+35,"injectables","Family planning","Currently married women using: injectables","reproduces",
+36,"unmet_need","Family planning","Currently married women: total unmet need","reproduces",
+37,"unmet_need_spacing","Family planning","Currently married women: unmet need for spacing","reproduces",
+38,"fp_talk_with_health_worker","Family planning","Health worker ever talked to female non-users about family planning","approximate","The published definition is not known."
+39,"told_about_side_effects","Family planning","Current users ever told about side effects of current method","reproduces","Fact sheet footnote 8: only users who started the method in the last 5 years."
+40,"anc_first_trimester","Maternal care","Mothers who had an antenatal check-up in the first trimester","reproduces",
+41,"anc_4_visits","Maternal care","Mothers who had at least 4 antenatal care visits","close","Gives the same values as the NFHS-5 national report (Table 8.11). The earlier fact sheet values are different."
+42,"tetanus_protection","Maternal care","Mothers whose last birth was protected against neonatal tetanus","reproduces","DHS rule: the count of injections is relative to the birth, not the interview."
+43,"ifa_100_days","Maternal care","Mothers who consumed iron folic acid for 100 days or more when they were pregnant","reproduces",
+44,"ifa_180_days","Maternal care","Mothers who consumed iron folic acid for 180 days or more when they were pregnant","reproduces",
+45,"mcp_card","Maternal care","Registered pregnancies for which the mother received a Mother and Child Protection (MCP) card","reproduces",
+46,"postnatal_care_mother","Maternal care","Mothers who received postnatal care from a doctor/nurse/LHV/ANM/midwife/other health personnel within 2 days of delivery","reproduces",
+47,"delivery_cost_public","Maternal care","Average out-of-pocket expenditure per delivery in a public health facility (Rs.)","approximate","The published definition is not known."
+48,"home_birth_checkup_24h","Maternal care","Children born at home who were taken to a health facility for a check-up within 24 hours of birth","reproduces",
+49,"postnatal_care_newborn","Maternal care","Children who received postnatal care from a doctor/nurse/LHV/ANM/midwife/other health personnel within 2 days of delivery","reproduces",
+50,"institutional_births","Maternal care","Institutional births","reproduces",
+51,"institutional_births_public","Maternal care","Institutional births in public facility","reproduces",
+52,"home_births_skilled","Maternal care","Home births that were conducted by skilled health personnel","reproduces",
+53,"skilled_birth_attendance","Maternal care","Births attended by skilled health personnel","reproduces",
+54,"caesarean","Maternal care","Births delivered by caesarean section","reproduces",
+55,"caesarean_private","Maternal care","Births in a private health facility that were delivered by caesarean section","reproduces",
+56,"caesarean_public","Maternal care","Births in a public health facility that were delivered by caesarean section","reproduces",
+57,"fully_vaccinated","Child vaccination","Children age 12-23 months fully vaccinated based on information from either vaccination card or mother's recall","reproduces","Three doses of the DPT or the pentavalent series. Vaccine code 4 ('vaccination identified') counts as received."
+58,"fully_vaccinated_card","Child vaccination","Children age 12-23 months fully vaccinated based on information from vaccination card only","close",
+59,"bcg","Child vaccination","Children age 12-23 months who have received BCG","reproduces",
+60,"polio_3","Child vaccination","Children age 12-23 months who have received 3 doses of polio vaccine","reproduces",
+61,"penta_or_dpt_3","Child vaccination","Children age 12-23 months who have received 3 doses of penta or DPT vaccine","reproduces","Three doses of the DPT or the pentavalent series."
+62,"measles_1","Child vaccination","Children age 12-23 months who have received the first dose of measles-containing vaccine (MCV)","reproduces",
+63,"measles_2","Child vaccination","Children age 24-35 months who have received a second dose of measles-containing vaccine (MCV)","approximate","The published definition is not known."
+64,"rotavirus_3","Child vaccination","Children age 12-23 months who have received 3 doses of rotavirus vaccine","reproduces",
+65,"penta_or_hepb_3","Child vaccination","Children age 12-23 months who have received 3 doses of penta or hepatitis B vaccine","reproduces",
+66,"vitamin_a","Child vaccination","Children age 9-59 months (9-35 months in some fact sheets) who received a vitamin A dose in the last 6 months","approximate","The report of the mother, or a vitamin A date on the card, less than 6 months before the interview. The published definition is not known."
+67,"vaccination_public","Child vaccination","Children age 12-23 months who received most of their vaccinations in a public health facility","reproduces",
+68,"vaccination_private","Child vaccination","Children age 12-23 months who received most of their vaccinations in a private health facility","close",
+69,"diarrhoea","Child illness","Prevalence of diarrhoea in the 2 weeks preceding the survey","reproduces",
+70,"diarrhoea_ors","Child illness","Children with diarrhoea in the 2 weeks preceding the survey who received oral rehydration salts (ORS)","reproduces",
+71,"diarrhoea_zinc","Child illness","Children with diarrhoea in the 2 weeks preceding the survey who received zinc","reproduces",
+72,"diarrhoea_care","Child illness","Children with diarrhoea in the 2 weeks preceding the survey taken to a health facility or health provider","approximate",
+73,"ari","Child illness","Prevalence of symptoms of acute respiratory infection (ARI) in the 2 weeks preceding the survey","reproduces",
+74,"fever_ari_care","Child illness","Children with fever or symptoms of ARI in the 2 weeks preceding the survey taken to a health facility or health provider","close",
+75,"breastfed_within_1h","Child feeding and nutrition","Children under age 3 years breastfed within one hour of birth","reproduces",
+76,"exclusive_breastfeeding","Child feeding and nutrition","Children under age 6 months exclusively breastfed","close",
+77,"complementary_feeding","Child feeding and nutrition","Children age 6-8 months receiving solid or semi-solid food and breastmilk","close",
+78,"adequate_diet_breastfed","Child feeding and nutrition","Breastfeeding children age 6-23 months receiving an adequate diet","reproduces",
+79,"adequate_diet_not_breastfed","Child feeding and nutrition","Non-breastfeeding children age 6-23 months receiving an adequate diet","close",
+80,"adequate_diet","Child feeding and nutrition","Total children age 6-23 months receiving an adequate diet","reproduces",
+81,"stunting","Child feeding and nutrition","Children under 5 years who are stunted (height-for-age)","reproduces",
+82,"wasting","Child feeding and nutrition","Children under 5 years who are wasted (weight-for-height)","reproduces",
+83,"severe_wasting","Child feeding and nutrition","Children under 5 years who are severely wasted (weight-for-height)","reproduces",
+84,"underweight","Child feeding and nutrition","Children under 5 years who are underweight (weight-for-age)","reproduces",
+85,"overweight_children","Child feeding and nutrition","Children under 5 years who are overweight (weight-for-height)","reproduces",
+86,"women_thin","Adult nutrition","Women whose Body Mass Index (BMI) is below normal (BMI <18.5 kg/m2)","reproduces",
+87,"men_thin","Adult nutrition","Men whose Body Mass Index (BMI) is below normal (BMI <18.5 kg/m2)","reproduces",
+88,"women_overweight","Adult nutrition","Women who are overweight or obese (BMI >=25.0 kg/m2)","reproduces",
+89,"men_overweight","Adult nutrition","Men who are overweight or obese (BMI >=25.0 kg/m2)","reproduces",
+90,"women_waist_hip_risk","Adult nutrition","Women who have high risk waist-to-hip ratio (>=0.85)","reproduces","Waist and hip codes 999.5/999.6 mean 'not measured'."
+91,"men_waist_hip_risk","Adult nutrition","Men who have high risk waist-to-hip ratio (>=0.90)","reproduces",
+92,"anaemia_children","Anaemia","Children age 6-59 months who are anaemic (<11.0 g/dl)","reproduces","The indicator does not include children with verbal-only consent (hc52 = 7). As in the national report, 381 children with the code 'refused' had a test and stay in the count."
+93,"anaemia_women_not_pregnant","Anaemia","Non-pregnant women age 15-49 years who are anaemic (<12.0 g/dl)","reproduces",
+94,"anaemia_women_pregnant","Anaemia","Pregnant women age 15-49 years who are anaemic (<11.0 g/dl)","reproduces",
+95,"anaemia_women","Anaemia","All women age 15-49 years who are anaemic","reproduces",
+96,"anaemia_women_15_19","Anaemia","All women age 15-19 years who are anaemic","reproduces",
+97,"anaemia_men","Anaemia","Men age 15-49 years who are anaemic (<13.0 g/dl)","reproduces",
+98,"anaemia_men_15_19","Anaemia","Men age 15-19 years who are anaemic (<13.0 g/dl)","reproduces",
+99,"women_blood_sugar_high","Blood sugar and blood pressure","Women age 15 years and above: blood sugar level - high (141-160 mg/dl)","reproduces",
+100,"women_blood_sugar_very_high","Blood sugar and blood pressure","Women age 15 years and above: blood sugar level - very high (>160 mg/dl)","reproduces",
+101,"women_blood_sugar","Blood sugar and blood pressure","Women age 15 years and above: blood sugar level - high or very high (>140 mg/dl) or taking medicine to control blood sugar level","reproduces",
+102,"men_blood_sugar_high","Blood sugar and blood pressure","Men age 15 years and above: blood sugar level - high (141-160 mg/dl)","reproduces",
+103,"men_blood_sugar_very_high","Blood sugar and blood pressure","Men age 15 years and above: blood sugar level - very high (>160 mg/dl)","reproduces",
+104,"men_blood_sugar","Blood sugar and blood pressure","Men age 15 years and above: blood sugar level - high or very high (>140 mg/dl) or taking medicine to control blood sugar level","reproduces",
+105,"women_bp_mild","Blood sugar and blood pressure","Women age 15 years and above: mildly elevated blood pressure (Systolic 140-159 mm of Hg and/or Diastolic 90-99 mm of Hg)","close",
+106,"women_bp_moderate_severe","Blood sugar and blood pressure","Women age 15 years and above: moderately or severely elevated blood pressure (Systolic >=160 mm of Hg and/or Diastolic >=100 mm of Hg)","reproduces",
+107,"women_hypertension","Blood sugar and blood pressure","Women age 15 years and above: elevated blood pressure (Systolic >=140 mm of Hg and/or Diastolic >=90 mm of Hg) or taking medicine to control blood pressure","close",
+108,"men_bp_mild","Blood sugar and blood pressure","Men age 15 years and above: mildly elevated blood pressure (Systolic 140-159 mm of Hg and/or Diastolic 90-99 mm of Hg)","close",
+109,"men_bp_moderate_severe","Blood sugar and blood pressure","Men age 15 years and above: moderately or severely elevated blood pressure (Systolic >=160 mm of Hg and/or Diastolic >=100 mm of Hg)","reproduces",
+110,"men_hypertension","Blood sugar and blood pressure","Men age 15 years and above: elevated blood pressure (Systolic >=140 mm of Hg and/or Diastolic >=90 mm of Hg) or taking medicine to control blood pressure","close",
+111,"cervical_screening","Cancer screening","Women age 30-49 years: ever undergone a screening test for cervical cancer","reproduces",
+112,"breast_screening","Cancer screening","Women age 30-49 years: ever undergone a breast examination for breast cancer","reproduces",
+113,"women_oral_screening","Cancer screening","Women age 30-49 years: ever undergone an oral cavity examination for oral cancer","reproduces",
+114,"men_oral_screening","Cancer screening","Men age 30-49 years: ever undergone an oral cavity examination for oral cancer","reproduces",
+115,"women_hiv_knowledge","HIV/AIDS knowledge","Women who have comprehensive knowledge of HIV/AIDS","reproduces",
+116,"men_hiv_knowledge","HIV/AIDS knowledge","Men who have comprehensive knowledge of HIV/AIDS","close","Gives the same values as the NFHS-5 national report (Table 13.5). The earlier fact sheet values are different."
+117,"women_condom_knowledge","HIV/AIDS knowledge","Women who know that consistent condom use can reduce the chance of getting HIV/AIDS","reproduces",
+118,"men_condom_knowledge","HIV/AIDS knowledge","Men who know that consistent condom use can reduce the chance of getting HIV/AIDS","close","Gives the same values as the NFHS-5 national report (Table 13.5). The earlier fact sheet values are different."
+119,"household_decisions","Women's empowerment","Currently married women who usually participate in three household decisions","reproduces","The published value counts participation in a minimum of one of the three decisions. The label does not say this."
+120,"women_paid_cash","Women's empowerment","Women who worked in the last 12 months and were paid in cash","reproduces",
+121,"women_own_house_land","Women's empowerment","Women owning a house and/or land (alone or jointly with others)","reproduces",
+122,"women_bank_account","Women's empowerment","Women having a bank or savings account that they themselves use","reproduces",
+123,"women_mobile_phone","Women's empowerment","Women having a mobile phone that they themselves use","reproduces",
+124,"menstrual_hygiene","Women's empowerment","Women age 15-24 years who use hygienic methods of protection during their menstrual period","reproduces","Phase-1 fact sheets did not count menstrual cups."
+125,"spousal_violence","Gender-based violence","Ever-married women age 18-49 years who have ever experienced spousal violence","reproduces","Includes violence by a previous husband."
+126,"violence_in_pregnancy","Gender-based violence","Ever-married women age 18-49 years who have experienced physical violence during any pregnancy","reproduces",
+127,"sexual_violence_before_18","Gender-based violence","Young women age 18-29 years who experienced sexual violence by age 18","approximate","Gives the same value as the NFHS-5 national report (Table 15.5). The earlier fact sheet value is different. DHS standard definition. One or more points different in many states."
+128,"women_tobacco","Tobacco and alcohol","Women age 15 years and above who use any kind of tobacco","reproduces",
+129,"men_tobacco","Tobacco and alcohol","Men age 15 years and above who use any kind of tobacco","reproduces",
+130,"women_alcohol","Tobacco and alcohol","Women age 15 years and above who consume alcohol","reproduces",
+131,"men_alcohol","Tobacco and alcohol","Men age 15 years and above who consume alcohol","reproduces",

@@ -4,34 +4,34 @@
 \name{nfhs5-package}
 \alias{nfhs5}
 \alias{nfhs5-package}
-\title{nfhs5: Query NFHS-5 microdata via DuckDB and Parquet}
+\title{nfhs5: Query NFHS-5 microdata with DuckDB and Parquet}
 \description{
-Provides a lightweight interface to NFHS-5 unit-level microdata.
+Gives a light interface to NFHS-5 unit-level microdata.
 
-\strong{Typical workflow:}
+\strong{Usual workflow:}
 
-\if{html}{\out{<div class="sourceCode r">}}\preformatted{# 1. One-time: convert DTA files to Parquet + labels.duckdb
+\if{html}{\out{<div class="sourceCode r">}}\preformatted{# 1. One time only: convert the DTA files to Parquet and labels.duckdb
 nfhs5_build(
-  dta_root   = "/path/to/NFHS5",   # contains Births/, Individual/, etc.
+  dta_root   = "/path/to/NFHS5",   # folder with the DTA files (any layout)
   output_dir = "~/data/nfhs5"
 )
 
-# 2. Every session: connect
+# 2. In each session: connect
 con <- nfhs5_connect("~/data/nfhs5")
 
-# 3. Query lazily with dplyr
+# 3. Do a lazy query with dplyr
 library(dplyr)
 nfhs5_table(con, "individual") |>
   filter(v025 == 1) |>           # urban
   select(caseid, v024, v106, v190) |>
   collect()
 
-# 4. Look up variable meanings
+# 4. Find the meaning of variables
 nfhs5_search_vars(con, "wealth")
 nfhs5_var_label(con, "v190")
 nfhs5_val_labels(con, "v190", as_vector = TRUE)
 
-# 5. Decode coded columns after collect()
+# 5. Decode the coded columns after collect()
 df |> nfhs5_decode(con, v190, table = "individual")
 
 # 6. Disconnect
@@ -48,11 +48,11 @@ Useful links:
 
 }
 \author{
-\strong{Maintainer}: Saket Choudhary \email{saketkc@gmail.com} (\href{https://orcid.org/0000-0001-5202-7633}{ORCID})
+\strong{Maintainer}: Saket Choudhary \email{saketc@iitb.ac.in} (\href{https://orcid.org/0000-0001-5202-7633}{ORCID})
 
 Authors:
 \itemize{
-  \item Saket Choudhary \email{saketkc@gmail.com} (\href{https://orcid.org/0000-0001-5202-7633}{ORCID})
+  \item Saket Choudhary \email{saketc@iitb.ac.in} (\href{https://orcid.org/0000-0001-5202-7633}{ORCID})
 }
 
 }

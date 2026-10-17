@@ -1,0 +1,174 @@
+---
+title: "Variable Discovery"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Variable Discovery}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  fig.path = "images/variable-discovery-",
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 8,
+  fig.height = 5,
+  dpi = 150,
+  out.width = "100%"
+)
+```
+
+NFHS-5 variables use the DHS recode names, for example `v457` (anemia
+level) or `hw70` (height-for-age z-score). This vignette shows how to find
+the code for a concept. `nfhs5_find()` searches labels, `nfhs5_codebook()`
+lists all variables, and `nfhs5_var_manifest()` groups variables by
+questionnaire section. The last section uses `nfhs5_cross()` to combine
+variables from different tables.
+
+```{r packages}
+library(nfhs5)
+library(dplyr)
+library(ggplot2)
+
+con <- nfhs5_connect("~/data/nfhs5")
+```
+
+## Keyword search
+
+`nfhs5_find()` searches variable names and labels in all tables. The
+`join_hint` column gives a view that links the table of the variable to other tables.
+
+```{r find-exact}
+nfhs5_find(con, "anemia")
+```
+
+`fuzzy = TRUE` permits misspellings:
+
+```{r find-fuzzy}
+nfhs5_find(con, "anemea", fuzzy = TRUE)
+nfhs5_find(con, "consnt", fuzzy = TRUE)
+```
+
+`table =` searches only one table:
+
+```{r find-table}
+nfhs5_find(con, "education", table = "individual")
+```
+
+## Codebook
+
+`nfhs5_codebook()` returns all variables with their labels and value labels.
+In an interactive session, it also opens a searchable table in the viewer.
+
+```{r codebook}
+cb <- nfhs5_codebook(con, table = "individual", browse = FALSE)
+nrow(cb)
+
+# Find all variables with a "wealth" label
+dplyr::filter(cb, grepl("wealth", variable_label, ignore.case = TRUE))
+```
+
+## Variable manifest
+
+`nfhs5_var_manifest()` adds a `topic` column that gives the questionnaire
+section. The section comes from the DHS variable numbers.
+
+```{r manifest}
+manifest <- nfhs5_var_manifest(con, table = "individual")
+dplyr::count(manifest, topic, sort = TRUE)
+```
+
+```{r manifest-section}
+# Get all variables in the fertility preferences section
+manifest |>
+  dplyr::filter(topic == "Fertility preferences") |>
+  dplyr::select(variable, variable_label)
+```
+
+### Map related variables
+
+If you embed the `variable_label` text with a language model, related
+variables are near each other. This sketch uses a local Ollama model through
+the `rollama` package. The vignette does not run it:
+
+```{r embedding, eval = FALSE}
+# library(rollama)
+# library(uwot)
+# library(ggrepel)
+
+# emb_mat <- rollama::embed_text(manifest$variable_label)
+# coords   <- uwot::umap(emb_mat, n_neighbors = 15, min_dist = 0.1)
+
+# manifest |>
+#   dplyr::mutate(x = coords[, 1], y = coords[, 2]) |>
+#   ggplot(aes(x, y, colour = topic, label = variable)) +
+#   geom_point(alpha = 0.5, size = 1.2) +
+#   ggrepel::geom_text_repel(size = 2, max.overlaps = 20) +
+#   theme_nfhs5() +
+#   labs(title = "NFHS-5 variables by questionnaire section", colour = NULL)
+```
+
+## Cross-table queries with `nfhs5_cross()`
+
+`nfhs5_cross()` takes variable names and finds the tables of these variables.
+Then it returns the variables from a view that links these tables. If a
+variable is in more than one table, give the view with `table =`. For example,
+`v445` (BMI of the mother) is in `births`, `children`, `couples` and `individual`.
+
+```{r cross-find}
+# Find the tables that contain these variables
+nfhs5_find(con, "height", table = "children")
+nfhs5_find(con, "v445") # individual table
+```
+
+`hw5` and `hw70` are both height-for-age measures:
+
+```{r cross-compare}
+nfhs5_var_label(con, "hw5", table = "children")
+nfhs5_var_label(con, "hw70", table = "children")
+```
+
+The DHS recode manual says that `hw5` uses the older NCHS/CDC/WHO
+reference. `hw70` uses the WHO 2006 Child Growth Standards, which current
+DHS reports use. The example below uses `hw70`.
+
+```{r cross-query}
+# Get child stunting (hw70) and maternal BMI (v445) from the mother_child view.
+# The two variables store 100 times the value. Codes of 9996 and more are missing values.
+bmi_stunt <- nfhs5_cross(con, c("hw70", "v445"), table = "mother_child") |>
+  collect() |>
+  mutate(
+    haz        = nfhs5_zscore(hw70),
+    bmi_mother = nfhs5_zscore(v445),
+    stunted    = factor(haz < -2, labels = c("Not stunted", "Stunted"))
+  ) |>
+  filter(!is.na(haz), bmi_mother > 0)
+```
+
+```{r cross-plot, fig.cap = "The distribution of maternal BMI for stunted children and for children who are not stunted. On average, the mothers of stunted children (HAZ < -2) have a smaller BMI, but the difference is small."}
+ggplot(bmi_stunt, aes(x = bmi_mother, fill = stunted)) +
+  geom_density(alpha = 0.55, linewidth = 0.4) +
+  scale_fill_manual(values = c("Not stunted" = nfhs5_colours[["not anemic"]], "Stunted" = nfhs5_colours[["severe"]])) +
+  coord_cartesian(xlim = c(12, 45)) +
+  labs(
+    x = "Maternal BMI (kg/m^2)", y = "Density",
+    fill = NULL,
+    title = "Maternal BMI for stunted and not stunted children, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). The data come from the mother_child view with nfhs5_cross()."
+  ) +
+  theme_nfhs5()
+```
+
+```{r cross-means}
+bmi_stunt |>
+  group_by(stunted) |>
+  summarise(
+    mean_bmi = mean(bmi_mother, na.rm = TRUE),
+    n        = n()
+  )
+```
+
+```{r disconnect}
+nfhs5_disconnect(con)
+```

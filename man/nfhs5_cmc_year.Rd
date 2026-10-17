@@ -7,15 +7,16 @@
 nfhs5_cmc_year(cmc)
 }
 \arguments{
-\item{cmc}{Integer or numeric vector of CMC values.}
+\item{cmc}{Integer or numeric vector of CMC values. Values that are zero,
+negative, or fractional become \code{NA} and give a warning.}
 }
 \value{
 Integer vector of calendar years.
 }
 \description{
-DHS stores dates as "century-month codes" (CMC): months elapsed since
-January 1900. Example CMC variables: \code{v508} (first cohabitation), \code{v509}
-(marriage), \code{b3} (child's date of birth).
+DHS keeps dates as "century-month codes" (CMC): the number of months since
+January 1900. Examples of CMC variables: \code{v508} (first cohabitation), \code{v509}
+(marriage), \code{b3} (date of birth of the child).
 }
 \examples{
 nfhs5_cmc_year(1404) # => 2016

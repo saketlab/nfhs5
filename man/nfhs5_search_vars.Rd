@@ -9,22 +9,24 @@ nfhs5_search_vars(con, pattern, table = NULL, include_empty = FALSE)
 \arguments{
 \item{con}{Connection from \code{\link[=nfhs5_connect]{nfhs5_connect()}}.}
 
-\item{pattern}{Case-insensitive string to search in variable labels.}
+\item{pattern}{String to find in the variable labels (not case-sensitive).}
 
 \item{table}{Optional table name filter.}
 
-\item{include_empty}{Include DHS recode slots India did not field
-(labels beginning \verb{na - }, which are 100\% missing). Default \code{FALSE}.}
+\item{include_empty}{Include the DHS recode slots that India did not field
+(labels that start with \verb{na - }, which are 100\% missing). Default \code{FALSE}.}
 }
 \value{
-A tibble of matching variables.
+A tibble of the variables that match.
 }
 \description{
 Search variable labels by keyword
 }
 \examples{
-\dontrun{
+\dontshow{if (!is.null(getOption("nfhs5.data_dir"))) withAutoprint(\{ # examplesIf}
+con <- nfhs5_connect()
 nfhs5_search_vars(con, "egg")
 nfhs5_search_vars(con, "education", table = "individual")
-}
+nfhs5_disconnect(con)
+\dontshow{\}) # examplesIf}
 }

@@ -1,0 +1,324 @@
+---
+title: "Variable Discovery"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Variable Discovery}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+
+
+NFHS-5 variables use the DHS recode names, for example `v457` (anemia
+level) or `hw70` (height-for-age z-score). This vignette shows how to find
+the code for a concept. `nfhs5_find()` searches labels, `nfhs5_codebook()`
+lists all variables, and `nfhs5_var_manifest()` groups variables by
+questionnaire section. The last section uses `nfhs5_cross()` to combine
+variables from different tables.
+
+
+``` r
+library(nfhs5)
+library(dplyr)
+library(ggplot2)
+
+con <- nfhs5_connect("~/data/nfhs5")
+#> ✔ Connected. 8 table(s): births, children, couples, fieldworker, household_member, household, individual, men
+```
+
+## Keyword search
+
+`nfhs5_find()` searches variable names and labels in all tables. The
+`join_hint` column gives a view that links the table of the variable to other tables.
+
+
+``` r
+nfhs5_find(con, "anemia")
+#> ℹ 59 variables not shown: DHS recode slots not fielded in India. Add `include_empty = TRUE` to `nfhs5_find()` to show them.
+#> ℹ Tip: use `nfhs5_domain(con, "anemia")` to get a tbl that is ready for analysis.
+#> # A tibble: 59 × 4
+#>    variable table     variable_label join_hint               
+#>    <chr>    <chr>     <chr>          <chr>                   
+#>  1 hw57     births    anemia level   mother_birth            
+#>  2 v457     births    anemia level   mother_birth            
+#>  3 hw57     children  anemia level   mother_child            
+#>  4 v457     children  anemia level   mother_child            
+#>  5 v457     couples   anemia level   mother_couple           
+#>  6 ha57_01  household anemia level   hh_individual, hh_member
+#>  7 ha57_02  household anemia level   hh_individual, hh_member
+#>  8 ha57_03  household anemia level   hh_individual, hh_member
+#>  9 ha57_04  household anemia level   hh_individual, hh_member
+#> 10 ha57_05  household anemia level   hh_individual, hh_member
+#> # ℹ 49 more rows
+```
+
+`fuzzy = TRUE` permits misspellings:
+
+
+``` r
+nfhs5_find(con, "anemea", fuzzy = TRUE)
+#> # A tibble: 68 × 5
+#>    variable table     variable_label similarity join_hint               
+#>    <chr>    <chr>     <chr>               <dbl> <chr>                   
+#>  1 hw57     births    anemia level        0.867 mother_birth            
+#>  2 v457     births    anemia level        0.867 mother_birth            
+#>  3 hw57     children  anemia level        0.867 mother_child            
+#>  4 v457     children  anemia level        0.867 mother_child            
+#>  5 v457     couples   anemia level        0.867 mother_couple           
+#>  6 ha57_01  household anemia level        0.867 hh_individual, hh_member
+#>  7 ha57_02  household anemia level        0.867 hh_individual, hh_member
+#>  8 ha57_03  household anemia level        0.867 hh_individual, hh_member
+#>  9 ha57_04  household anemia level        0.867 hh_individual, hh_member
+#> 10 ha57_05  household anemia level        0.867 hh_individual, hh_member
+#> # ℹ 58 more rows
+nfhs5_find(con, "consnt", fuzzy = TRUE)
+#> # A tibble: 119 × 5
+#>    variable table     variable_label               similarity join_hint         
+#>    <chr>    <chr>     <chr>                             <dbl> <chr>             
+#>  1 ha64_01  household consent for additional tests      0.843 hh_individual, hh…
+#>  2 ha64_02  household consent for additional tests      0.843 hh_individual, hh…
+#>  3 ha64_03  household consent for additional tests      0.843 hh_individual, hh…
+#>  4 ha64_04  household consent for additional tests      0.843 hh_individual, hh…
+#>  5 ha64_05  household consent for additional tests      0.843 hh_individual, hh…
+#>  6 ha64_06  household consent for additional tests      0.843 hh_individual, hh…
+#>  7 ha64_07  household consent for additional tests      0.843 hh_individual, hh…
+#>  8 ha64_08  household consent for additional tests      0.843 hh_individual, hh…
+#>  9 ha64_09  household consent for additional tests      0.843 hh_individual, hh…
+#> 10 ha64_10  household consent for additional tests      0.843 hh_individual, hh…
+#> # ℹ 109 more rows
+```
+
+`table =` searches only one table:
+
+
+``` r
+nfhs5_find(con, "education", table = "individual")
+#> ℹ Tip: use `nfhs5_domain(con, "education")` to get a tbl that is ready for analysis.
+#> # A tibble: 25 × 4
+#>    variable table      variable_label                                  join_hint
+#>    <chr>    <chr>      <chr>                                           <chr>    
+#>  1 awfacte  individual all woman factor - educational                  mother_c…
+#>  2 s1004h   individual source of information about aids: adult educat… mother_c…
+#>  3 s365p    individual services/matters talked about in last 3 months… mother_c…
+#>  4 s365q    individual services/matters talked about in last 3 months… mother_c…
+#>  5 s365r    individual services/matters talked about in last 3 months… mother_c…
+#>  6 s566c_1  individual did you receive any of the following benefits:… mother_c…
+#>  7 s566c_2  individual did you receive any of the following benefits:… mother_c…
+#>  8 s566c_3  individual did you receive any of the following benefits:… mother_c…
+#>  9 s566c_4  individual did you receive any of the following benefits:… mother_c…
+#> 10 s566c_5  individual did you receive any of the following benefits:… mother_c…
+#> # ℹ 15 more rows
+```
+
+## Codebook
+
+`nfhs5_codebook()` returns all variables with their labels and value labels.
+In an interactive session, it also opens a searchable table in the viewer.
+
+
+``` r
+cb <- nfhs5_codebook(con, table = "individual", browse = FALSE)
+nrow(cb)
+#> [1] 4553
+
+# Find all variables with a "wealth" label
+dplyr::filter(cb, grepl("wealth", variable_label, ignore.case = TRUE))
+#> # A tibble: 11 × 5
+#>    table      variable variable_label                      n_values value_labels
+#>    <chr>      <chr>    <chr>                                  <dbl> <chr>       
+#>  1 individual awfactw  all woman factor - wealth index            0 ""          
+#>  2 individual s190rs   wealth index within state - rural          5 "1=poorest;…
+#>  3 individual s190s    wealth index within state                  5 "1=poorest;…
+#>  4 individual s190us   wealth index within state - urban          5 "1=poorest;…
+#>  5 individual s191rs   wealth index factor score (5 decim…        0 ""          
+#>  6 individual s191s    wealth index factor score (5 decim…        0 ""          
+#>  7 individual s191us   wealth index factor score (5 decim…        0 ""          
+#>  8 individual v190     wealth index combined                      5 "1=poorest;…
+#>  9 individual v190a    wealth index for urban/rural               5 "1=poorest;…
+#> 10 individual v191     wealth index factor score combined…        0 ""          
+#> 11 individual v191a    wealth index factor score for urba…        0 ""
+```
+
+## Variable manifest
+
+`nfhs5_var_manifest()` adds a `topic` column that gives the questionnaire
+section. The section comes from the DHS variable numbers.
+
+
+``` r
+manifest <- nfhs5_var_manifest(con, table = "individual")
+dplyr::count(manifest, topic, sort = TRUE)
+#> # A tibble: 13 × 2
+#>    topic                         n
+#>    <chr>                     <int>
+#>  1 Maternal and child health  1765
+#>  2 State-specific module      1270
+#>  3 Reproductive history        422
+#>  4 Other                       354
+#>  5 Child anthropometry         174
+#>  6 Contraception               142
+#>  7 Malaria                     133
+#>  8 Other health issues         120
+#>  9 Respondent background        47
+#> 10 Sexual activity              44
+#> 11 Survey administration        39
+#> 12 Marriage and cohabitation    22
+#> 13 Fertility preferences        21
+```
+
+
+``` r
+# Get all variables in the fertility preferences section
+manifest |>
+  dplyr::filter(topic == "Fertility preferences") |>
+  dplyr::select(variable, variable_label)
+#> # A tibble: 21 × 2
+#>    variable variable_label                                               
+#>    <chr>    <chr>                                                        
+#>  1 v602     fertility preference                                         
+#>  2 v603     preferred waiting time for birth of a/another child          
+#>  3 v604     preferred waiting time for birth of a/another child (grouped)
+#>  4 v605     desire for more children                                     
+#>  5 v613     ideal number of children                                     
+#>  6 v614     ideal number of children (grouped)                           
+#>  7 v616     time for future birth                                        
+#>  8 v621     husband's desire for children                                
+#>  9 v623     exposure                                                     
+#> 10 v624     unmet need                                                   
+#> # ℹ 11 more rows
+```
+
+### Map related variables
+
+If you embed the `variable_label` text with a language model, related
+variables are near each other. This sketch uses a local Ollama model through
+the `rollama` package. The vignette does not run it:
+
+
+``` r
+# library(rollama)
+# library(uwot)
+# library(ggrepel)
+
+# emb_mat <- rollama::embed_text(manifest$variable_label)
+# coords   <- uwot::umap(emb_mat, n_neighbors = 15, min_dist = 0.1)
+
+# manifest |>
+#   dplyr::mutate(x = coords[, 1], y = coords[, 2]) |>
+#   ggplot(aes(x, y, colour = topic, label = variable)) +
+#   geom_point(alpha = 0.5, size = 1.2) +
+#   ggrepel::geom_text_repel(size = 2, max.overlaps = 20) +
+#   theme_nfhs5() +
+#   labs(title = "NFHS-5 variables by questionnaire section", colour = NULL)
+```
+
+## Cross-table queries with `nfhs5_cross()`
+
+`nfhs5_cross()` takes variable names and finds the tables of these variables.
+Then it returns the variables from a view that links these tables. If a
+variable is in more than one table, give the view with `table =`. For example,
+`v445` (BMI of the mother) is in `births`, `children`, `couples` and `individual`.
+
+
+``` r
+# Find the tables that contain these variables
+nfhs5_find(con, "height", table = "children")
+#> ℹ 1 variable not shown: DHS recode slot not fielded in India. Add `include_empty = TRUE` to `nfhs5_find()` to show them.
+#> # A tibble: 21 × 4
+#>    variable table    variable_label                            join_hint   
+#>    <chr>    <chr>    <chr>                                     <chr>       
+#>  1 hw10     children weight/height percentile                  mother_child
+#>  2 hw11     children weight/height standard deviation          mother_child
+#>  3 hw12     children weight/height percent of ref. median      mother_child
+#>  4 hw13     children result of measurement - height/weight     mother_child
+#>  5 hw15     children height: lying or standing                 mother_child
+#>  6 hw3      children child's height in centimeters (1 decimal) mother_child
+#>  7 hw4      children height/age percentile                     mother_child
+#>  8 hw5      children height/age standard deviation             mother_child
+#>  9 hw6      children height/age percent of ref. median         mother_child
+#> 10 hw70     children height/age standard deviation (new who)   mother_child
+#> # ℹ 11 more rows
+nfhs5_find(con, "v445") # individual table
+#> ℹ Tip: use `nfhs5_domain(con, "nutrition")` to get a tbl that is ready for analysis.
+#> # A tibble: 4 × 4
+#>   variable table      variable_label  join_hint                                 
+#>   <chr>    <chr>      <chr>           <chr>                                     
+#> 1 v445     births     body mass index mother_birth                              
+#> 2 v445     children   body mass index mother_child                              
+#> 3 v445     couples    body mass index mother_couple                             
+#> 4 v445     individual body mass index mother_child, mother_birth, mother_couple…
+```
+
+`hw5` and `hw70` are both height-for-age measures:
+
+
+``` r
+nfhs5_var_label(con, "hw5", table = "children")
+#> # A tibble: 1 × 3
+#>   table_name variable variable_label               
+#>   <chr>      <chr>    <chr>                        
+#> 1 children   hw5      height/age standard deviation
+nfhs5_var_label(con, "hw70", table = "children")
+#> # A tibble: 1 × 3
+#>   table_name variable variable_label                         
+#>   <chr>      <chr>    <chr>                                  
+#> 1 children   hw70     height/age standard deviation (new who)
+```
+
+The DHS recode manual says that `hw5` uses the older NCHS/CDC/WHO
+reference. `hw70` uses the WHO 2006 Child Growth Standards, which current
+DHS reports use. The example below uses `hw70`.
+
+
+``` r
+# Get child stunting (hw70) and maternal BMI (v445) from the mother_child view.
+# The two variables store 100 times the value. Codes of 9996 and more are missing values.
+bmi_stunt <- nfhs5_cross(con, c("hw70", "v445"), table = "mother_child") |>
+  collect() |>
+  mutate(
+    haz        = nfhs5_zscore(hw70),
+    bmi_mother = nfhs5_zscore(v445),
+    stunted    = factor(haz < -2, labels = c("Not stunted", "Stunted"))
+  ) |>
+  filter(!is.na(haz), bmi_mother > 0)
+```
+
+
+``` r
+ggplot(bmi_stunt, aes(x = bmi_mother, fill = stunted)) +
+  geom_density(alpha = 0.55, linewidth = 0.4) +
+  scale_fill_manual(values = c("Not stunted" = nfhs5_colours[["not anemic"]], "Stunted" = nfhs5_colours[["severe"]])) +
+  coord_cartesian(xlim = c(12, 45)) +
+  labs(
+    x = "Maternal BMI (kg/m^2)", y = "Density",
+    fill = NULL,
+    title = "Maternal BMI for stunted and not stunted children, NFHS-5",
+    caption = "Source: NFHS-5 (2019-21). The data come from the mother_child view with nfhs5_cross()."
+  ) +
+  theme_nfhs5()
+```
+
+<div class="figure">
+<img src="images/variable-discovery-cross-plot-1.png" alt="The distribution of maternal BMI for stunted children and for children who are not stunted. On average, the mothers of stunted children (HAZ &lt; -2) have a smaller BMI, but the difference is small." width="100%" />
+<p class="caption">The distribution of maternal BMI for stunted children and for children who are not stunted. On average, the mothers of stunted children (HAZ < -2) have a smaller BMI, but the difference is small.</p>
+</div>
+
+
+``` r
+bmi_stunt |>
+  group_by(stunted) |>
+  summarise(
+    mean_bmi = mean(bmi_mother, na.rm = TRUE),
+    n        = n()
+  )
+#> # A tibble: 2 × 3
+#>   stunted     mean_bmi      n
+#>   <fct>          <dbl>  <int>
+#> 1 Not stunted     22.2 132210
+#> 2 Stunted         21.3  72604
+```
+
+
+``` r
+nfhs5_disconnect(con)
+```

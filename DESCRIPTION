@@ -1,41 +1,59 @@
 Package: nfhs5
-Title: Query NFHS-5 Unit-Level Microdata via DuckDB and Parquet
+Title: Query NFHS-5 Unit-Level Microdata via 'DuckDB' and 'Parquet'
 Version: 0.1.0
-Authors@R: person("Saket", "Choudhary", role = c("aut", "cre"),
-                   email = "saketkc@gmail.com",
-                   comment = c(ORCID = "0000-0001-5202-7633"))
-Description: Provides a lightweight interface to NFHS-5 (National Family Health
-    Survey, Round 5) unit-level microdata stored as Parquet files. Uses DuckDB
-    as the query engine and exposes labelled survey variables through helper
-    functions for variable and value label lookup.
+Authors@R: 
+    person("Saket", "Choudhary", , "saketc@iitb.ac.in", role = c("aut", "cre"),
+           comment = c(ORCID = "0000-0001-5202-7633"))
+Description: Tools for analyzing unit-level microdata from India's fifth
+    National Family Health Survey (NFHS-5, 2019-21), the Demographic and
+    Health Survey (DHS) round covering households, women, men and children
+    in every state and district. Converts the 'Stata' files distributed by
+    the DHS Program <https://dhsprogram.com> into 'Parquet', queries them
+    with 'DuckDB', and provides variable search, value-label decoding,
+    survey-weighted estimation with the 'survey' package, standard
+    indicators (anemia, stunting, child mortality) and state and district
+    maps. The survey design and indicators are described in IIPS and ICF
+    (2021) <https://dhsprogram.com/pubs/pdf/FR375/FR375.pdf>. The survey
+    data themselves are not included; users must register with the DHS
+    Program, and the package can then download the files with their
+    account.
 License: MIT + file LICENSE
 URL: https://nfhs5.saketlab.org, https://github.com/saketlab/nfhs5
 BugReports: https://github.com/saketlab/nfhs5/issues
 Depends:
     R (>= 4.1.0)
-Encoding: UTF-8
-Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.2
 Imports:
-    DBI,
-    duckdb,
-    dplyr,
-    dbplyr,
-    tibble,
-    rlang,
     cli,
-    ggplot2
+    DBI,
+    dbplyr (>= 2.4.0),
+    dplyr (>= 1.1.0),
+    duckdb (>= 0.9.0),
+    ggplot2,
+    rlang,
+    scales,
+    tibble
 Suggests:
-    arrow,
-    haven,
+    arrow (>= 10.0.0),
+    broom,
+    DT,
+    ellmer,
+    getPass,
+    haven (>= 2.5.0),
+    httr,
+    knitr,
+    mcptools,
+    patchwork,
+    rdhs,
+    rmarkdown,
     sf,
     survey,
-    DT,
-    scales,
-    patchwork,
-    broom,
-    tidyr,
     testthat (>= 3.0.0),
+    tidyr,
     withr
-Config/testthat/edition: 3
+VignetteBuilder: 
+    knitr
 Config/roxygen2/version: 8.0.0
+Config/testthat/edition: 3
+Encoding: UTF-8
+Language: en-US
+Roxygen: list(markdown = TRUE)
