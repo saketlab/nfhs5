@@ -1,0 +1,103 @@
+# Deploy the nfhs5 MCP server to Hostinger.
+#
+# This workflow does NOT build the survey data. nfhs5_build() needs the raw
+# DHS DTA files. These files need an individual DHS Program registration.
+# They are never in this repo, and this workflow never downloads them. CI
+# cannot make /home/docs/nfhs5-data, and it must not try. A person makes that
+# directory one time, manually, from a registered download (refer to
+# deploy/mcp/SETUP.md). This workflow only installs the R package and
+# restarts the service that is in operation, with the data that is there.
+#
+# Necessary secrets (already set for all of saketlab, refer to CLAUDE.md):
+#   HOSTINGER_HOST, HOSTINGER_USER, HOSTINGER_SSH_KEY, HOSTINGER_PORT
+
+name: Deploy MCP server
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "R/**"
+      - "inst/mcp/**"
+      - "DESCRIPTION"
+      - "NAMESPACE"
+      - ".github/workflows/mcp-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nfhs5-mcp-deploy
+  cancel-in-progress: true
+
+jobs:
+  build-test-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      # `needs: check` installs Imports + Suggests (mcptools, ellmer, testthat,
+      # withr, ...). test-mcp.R and R CMD build need all of these.
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::mcptools, any::ellmer, any::pkgload
+          needs: check
+
+      # The privacy/suppression gate: if this step fails, the steps below do not run.
+      - name: Run MCP test suite
+        run: |
+          pkgload::load_all(quiet = TRUE)
+          testthat::test_dir("tests/testthat", filter = "mcp", stop_on_failure = TRUE)
+        shell: Rscript {0}
+
+      - name: Build package tarball
+        run: R CMD build . --no-build-vignettes --no-manual
+
+      - name: Upload tarball to Hostinger
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.HOSTINGER_HOST }}
+          username: ${{ secrets.HOSTINGER_USER }}
+          key: ${{ secrets.HOSTINGER_SSH_KEY }}
+          port: ${{ secrets.HOSTINGER_PORT || 22 }}
+          source: "nfhs5_*.tar.gz"
+          target: "/tmp/nfhs5-mcp-deploy/"
+          strip_components: 0
+
+      - name: Install into docs's R library and restart
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.HOSTINGER_HOST }}
+          username: ${{ secrets.HOSTINGER_USER }}
+          key: ${{ secrets.HOSTINGER_SSH_KEY }}
+          port: ${{ secrets.HOSTINGER_PORT || 22 }}
+          script: |
+            set -euo pipefail
+            TARBALL=$(ls -t /tmp/nfhs5-mcp-deploy/nfhs5_*.tar.gz | head -1)
+
+            # The default library of docs already has duckdb/dplyr/etc. This
+            # step adds mcptools/ellmer one time and installs nfhs5 again.
+            Rscript -e '
+              deps <- c("DBI", "duckdb", "dplyr", "dbplyr", "tibble", "rlang",
+                        "cli", "ggplot2", "scales", "mcptools", "ellmer")
+              missing <- deps[!vapply(deps, requireNamespace, logical(1), quietly = TRUE)]
+              if (length(missing)) install.packages(missing, repos = "https://cloud.r-project.org")
+            '
+            Rscript -e '
+              install.packages(commandArgs(trailingOnly = TRUE), repos = NULL, type = "source")
+            ' "$TARBALL"
+
+            rm -rf /tmp/nfhs5-mcp-deploy
+
+            sudo systemctl restart nfhs5-mcp
+            sleep 2
+            if ! sudo systemctl is-active --quiet nfhs5-mcp; then
+              sudo journalctl -u nfhs5-mcp -n 50 --no-pager
+              exit 1
+            fi
+            echo "nfhs5-mcp restarted OK"
