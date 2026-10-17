@@ -1,0 +1,11 @@
+test_that("nfhs5_install_cli() writes a launcher that runs the CLI", {
+  dir <- withr::local_tempdir()
+  expect_message(path <- nfhs5_install_cli(dir), "Installed")
+  expect_true(file.exists(path))
+  expect_error(nfhs5_install_cli(dir), "overwrite")
+  expect_no_error(suppressMessages(nfhs5_install_cli(dir, overwrite = TRUE)))
+  skip_on_cran()
+  skip_on_os("windows")
+  out <- system2(path, "help", stdout = TRUE, stderr = TRUE)
+  expect_true(any(grepl("download", out)))
+})
