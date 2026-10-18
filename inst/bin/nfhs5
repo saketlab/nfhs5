@@ -1,0 +1,76 @@
+#!/usr/bin/env Rscript
+# Command-line interface for the nfhs5 package.
+# To put it on your PATH, run in R: nfhs5::nfhs5_install_cli("~/.local/bin")
+
+usage <- function() {
+  cli::cli_h1("nfhs5: NFHS-5 microdata from the DHS Program")
+  cli::cli_text("{.strong Usage:} {.code nfhs5 <command> [arguments] [options]}")
+  cli::cli_h2("Commands")
+  cli::cli_dl(c(
+    "download <dta_dir>" = "Download the Stata files with your DHS account.",
+    "build <dta_dir> <out_dir>" = "Make Parquet files and labels.duckdb from the Stata files.",
+    "setup <dta_dir> <out_dir>" = "Do {.code download}, then {.code build}.",
+    "status <out_dir>" = "Show the tables in a built folder and their numbers of rows."
+  ))
+  cli::cli_h2("Options")
+  cli::cli_dl(c(
+    "--tables=a,b" = "Use only these tables. The default is {.code all}.",
+    "--project=NAME" = "DHS project name (default: {.envvar DHS_PROJECT}, or the only project of the account)."
+  ))
+  cli::cli_h2("DHS login")
+  cli::cli_text("The tool reads {.envvar DHS_EMAIL}, {.envvar DHS_PASSWORD} and {.envvar DHS_PROJECT}
+    (optional) from the environment, then from the login file. If there is no
+    email or password, the tool asks for it, and it can save it in the login file:
+    {.path {nfhs5:::.nfhs5_dhsrc_path()}}.")
+}
+
+parse_args <- function(args) {
+  o <- args[grepl("^--", args)]
+  list(
+    pos = args[!grepl("^--", args)],
+    opt = as.list(stats::setNames(sub("^--[^=]*=?", "", o), sub("^--([^=]*).*", "\\1", o)))
+  )
+}
+
+status <- function(out_dir) {
+  con <- nfhs5::nfhs5_connect(out_dir)
+  on.exit(nfhs5::nfhs5_disconnect(con))
+  tbls <- nfhs5::nfhs5_tables(con)
+  rows <- vapply(tbls, function(t) dplyr::pull(dplyr::count(nfhs5::nfhs5_table(con, t)), n), numeric(1))
+  size <- file.size(attr(con, "nfhs5_parquet")[tbls]) / 2^20
+  cli::cli_h2("Tables in {.path {out_dir}}")
+  w <- max(nchar(tbls))
+  cli::cat_line(cli::style_bold(sprintf("  %-*s %12s %10s", w, "table", "rows", "MB")))
+  cli::cat_rule(width = w + 26)
+  for (i in seq_along(tbls)) {
+    cli::cat_line(sprintf("  %s %12s %10.1f", cli::col_cyan(formatC(tbls[i], width = -w)),
+                          format(rows[i], big.mark = ","), size[i]))
+  }
+}
+
+main <- function(args) {
+  a <- parse_args(args)
+  cmd <- a$pos[1]
+  if (is.na(cmd) || cmd %in% c("help", "-h") || "help" %in% names(a$opt)) return(usage())
+  bad <- setdiff(names(a$opt), c("tables", "project"))
+  if (length(bad)) cli::cli_abort("Unknown option{?s} {.code --{bad}}. Run {.code nfhs5 help}.")
+  n_dirs <- c(download = 1, build = 2, setup = 2, status = 1)[cmd]
+  if (is.na(n_dirs)) cli::cli_abort("Unknown command {.val {cmd}}. Run {.code nfhs5 help}.")
+  if (length(a$pos) < n_dirs + 1) {
+    cli::cli_abort("{.code nfhs5 {cmd}} needs {n_dirs} folder{?s}. Run {.code nfhs5 help}.")
+  }
+  tables <- a$opt$tables
+  tables <- if (!is.null(tables) && tables != "all") strsplit(tables, ",")[[1]]
+  t0 <- Sys.time()
+  cli::cli_h1("nfhs5 {cmd}")
+  if (cmd %in% c("download", "setup")) nfhs5::nfhs5_download(a$pos[2], tables = tables, project = a$opt$project)
+  if (cmd %in% c("build", "setup")) nfhs5::nfhs5_build(a$pos[2], a$pos[3], tables = tables)
+  if (cmd != "download") status(a$pos[n_dirs + 1])
+  cli::cli_rule()
+  cli::cli_alert_success("Finished in {format(round(Sys.time() - t0, 1))}.")
+}
+
+tryCatch(main(commandArgs(trailingOnly = TRUE)), error = function(e) {
+  cli::cli_alert_danger(conditionMessage(e))
+  quit(status = 1)
+})
