@@ -286,9 +286,11 @@ nfhs5_build <- function(
   staged <- sprintf("%s.tmp.%d", out_parquet, Sys.getpid())
   if (file.exists(staged)) unlink(staged)
   writer <- NULL
+  sink <- NULL
   on.exit(
     {
       if (!is.null(writer)) try(writer$Close(), silent = TRUE)
+      if (!is.null(sink)) try(sink$close(), silent = TRUE)
       if (file.exists(staged)) unlink(staged)
       try(DBI::dbExecute(con, sprintf("DROP TABLE IF EXISTS %s", stage)), silent = TRUE)
     },
@@ -312,9 +314,10 @@ nfhs5_build <- function(
     rm(chunk)
     # A table with zero rows also gives a schema
     if (is.null(writer)) {
+      sink <- arrow::FileOutputStream$create(staged)
       writer <- arrow::ParquetFileWriter$create(
         tab$schema,
-        arrow::FileOutputStream$create(staged),
+        sink,
         properties = arrow::ParquetWriterProperties$create(
           names(tab),
           compression = compression
@@ -337,8 +340,11 @@ nfhs5_build <- function(
   }
   writer$Close()
   writer <- NULL
+  sink$close()
+  sink <- NULL
 
-  staged_schema <- arrow::ParquetFileReader$create(staged)$GetSchema()
+  src <- arrow::ReadableFile$create(staged)
+  staged_schema <- tryCatch(arrow::ParquetFileReader$create(src)$GetSchema(), finally = src$close())
   if (!identical(sort(staged_schema$names), sort(lower_names))) {
     cli::cli_abort("The columns of the temporary Parquet file for {.val {tbl}} are not the same as the source columns.")
   }
