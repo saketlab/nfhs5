@@ -15,11 +15,14 @@ usage <- function() {
   cli::cli_h2("Options")
   cli::cli_dl(c(
     "--tables=a,b" = "Use only these tables. The default is {.code all}.",
-    "--project=NAME" = "DHS project name (default: {.envvar DHS_PROJECT}, or the only project of the account)."
+    "--project=NAME" = "DHS project name (default: {.envvar DHS_PROJECT}, or the only project of the account).",
+    "--email=EMAIL" = "DHS account email.",
+    "--password=PASS" = "DHS password. Your shell history keeps this value."
   ))
   cli::cli_h2("DHS login")
-  cli::cli_text("The tool reads {.envvar DHS_EMAIL}, {.envvar DHS_PASSWORD} and {.envvar DHS_PROJECT}
-    (optional) from the environment, then from the login file. If there is no
+  cli::cli_text("The tool reads {.code --email}, {.code --password} and {.code --project}, then
+    {.envvar DHS_EMAIL}, {.envvar DHS_PASSWORD} and {.envvar DHS_PROJECT} (optional) from the
+    environment, then the login file. If there is no
     email or password, the tool asks for it, and it can save it in the login file:
     {.path {nfhs5:::.nfhs5_dhsrc_path()}}.")
 }
@@ -52,10 +55,13 @@ main <- function(args) {
   a <- parse_args(args)
   cmd <- a$pos[1]
   if (is.na(cmd) || cmd %in% c("help", "-h") || "help" %in% names(a$opt)) return(usage())
-  bad <- setdiff(names(a$opt), c("tables", "project"))
-  if (length(bad)) cli::cli_abort("Unknown option{?s} {.code --{bad}}. Run {.code nfhs5 help}.")
   n_dirs <- c(download = 1, build = 2, setup = 2, status = 1)[cmd]
   if (is.na(n_dirs)) cli::cli_abort("Unknown command {.val {cmd}}. Run {.code nfhs5 help}.")
+  # The arguments of nfhs5_download() are options. Add a new one to usage() too
+  login_opts <- setdiff(names(formals(nfhs5::nfhs5_download)), c("dest", "tables"))
+  allowed <- switch(cmd, download = , setup = c("tables", login_opts), build = "tables", status = character())
+  bad <- setdiff(names(a$opt), allowed)
+  if (length(bad)) cli::cli_abort("{.code nfhs5 {cmd}} has no option{?s} {.code --{bad}}. Run {.code nfhs5 help}.")
   if (length(a$pos) < n_dirs + 1) {
     cli::cli_abort("{.code nfhs5 {cmd}} needs {n_dirs} folder{?s}. Run {.code nfhs5 help}.")
   }
@@ -63,7 +69,9 @@ main <- function(args) {
   tables <- if (!is.null(tables) && tables != "all") strsplit(tables, ",")[[1]]
   t0 <- Sys.time()
   cli::cli_h1("nfhs5 {cmd}")
-  if (cmd %in% c("download", "setup")) nfhs5::nfhs5_download(a$pos[2], tables = tables, project = a$opt$project)
+  if (cmd %in% c("download", "setup")) {
+    do.call(nfhs5::nfhs5_download, c(list(a$pos[2], tables = tables), a$opt[setdiff(names(a$opt), "tables")]))
+  }
   if (cmd %in% c("build", "setup")) nfhs5::nfhs5_build(a$pos[2], a$pos[3], tables = tables)
   if (cmd != "download") status(a$pos[n_dirs + 1])
   cli::cli_rule()
@@ -72,5 +80,6 @@ main <- function(args) {
 
 tryCatch(main(commandArgs(trailingOnly = TRUE)), error = function(e) {
   cli::cli_alert_danger(conditionMessage(e))
+  if (inherits(e, "nfhs5_login_missing")) cli::cli_alert_info("Or use {.code {paste0('--', e$args, '=')}}.")
   quit(status = 1)
 })

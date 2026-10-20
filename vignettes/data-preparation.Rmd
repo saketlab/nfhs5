@@ -42,12 +42,50 @@ NFHS5/
 can be in uppercase or lowercase. A flat folder is also correct. The build
 makes a table only for each file that it finds.
 
-### Download with R
+### Packages for the download and the build
 
-`nfhs5_download()` can download and unzip the files for you. It uses the
-[rdhs](https://docs.ropensci.org/rdhs/) package to log in with your DHS
-account. Your project must already have approval for NFHS-5. Put your
-credentials in `~/.Renviron`, not in a script:
+The download and the build use packages that are not necessary for the
+analysis. Install them one time:
+
+```r
+install.packages(c("rdhs", "httr", "getPass", "haven", "arrow"))
+```
+
+`rdhs` and `httr` log in to the DHS website. `getPass` hides the password
+when you type it. `haven` reads the Stata files, and `arrow` writes the
+Parquet files.
+
+### Your DHS login
+
+The download uses your DHS account: your email, your password and the name
+of your approved project. Your project must already have approval for
+India 2019-21 (NFHS-5). The R function and the command-line tool get each
+value from the first of these sources that has it:
+
+1. an argument (`email`, `password`, `project` in R; `--email=`,
+   `--password=`, `--project=` in the command-line tool),
+2. an environment variable (`DHS_EMAIL`, `DHS_PASSWORD`, `DHS_PROJECT`),
+3. the login file,
+4. a prompt in the console or the terminal.
+
+Your shell history keeps a `--password=` value, and other users of the
+computer can see it while the tool runs. Thus, use one of these three
+methods if you can. For all the details, refer to `?nfhs5_download`.
+
+**Method 1: type the login one time.** Do not set anything. The first
+download asks for your email and your password. You do not see the password
+when you type it. After the download, the tool asks:
+
+```
+Save your DHS login in <login file>? [y/N]
+```
+
+Type `y`. Then the next downloads do not ask again. Only your user can read
+the login file. If the login found your project, the file also keeps the
+project name.
+
+**Method 2: write the login file.** The file has one `KEY=value` line for
+each value:
 
 ```
 DHS_EMAIL=you@example.org
@@ -55,25 +93,40 @@ DHS_PASSWORD=your-password
 DHS_PROJECT=The name of your DHS project
 ```
 
-Then restart R and run:
+The location of the file is different on each operating system. To see it,
+run `nfhs5 help` in a terminal. To use a different file, set
+`options(nfhs5.dhsrc = "~/.dhsrc")`. Make the file readable only by your
+user, for example with `chmod 600`.
+
+**Method 3: set environment variables.** Put the same three lines in
+`~/.Renviron` and restart R. Or set them in the terminal for one session:
+
+```sh
+export DHS_EMAIL=you@example.org
+export DHS_PASSWORD='your-password'
+export DHS_PROJECT='The name of your DHS project'
+```
+
+Do not write your password in a script. Use environment variables on a
+server or in CI. There, no person can answer a prompt, and the tool stops
+with an error if the email or the password is not set.
+
+If your DHS account has only one project, you can omit `DHS_PROJECT`. The
+tool logs in and finds the project. If the account has more projects, the
+error message shows their names.
+
+### Download with R
 
 ```{r}
 dta <- nfhs5_download("~/data/nfhs5_dta")
 ```
 
 To download only some tables, use `tables`, for example
-`nfhs5_download(dest, tables = c("individual", "children"))`.
-The DHS terms of use do not permit you to share the files.
+`nfhs5_download(dest, tables = c("individual", "children"))`. The function
+does not download again a table that is already in the folder. The DHS
+terms of use do not permit you to share the files.
 
-If your DHS account has only one project, you can omit `DHS_PROJECT`.
-The function finds the project when it logs in.
-
-If there are no environment variables, the function asks for your email
-and password. After the download, it asks if it can save them in a login
-file. Only your user can read this file. Then you do not type them again.
-For the location and the format of the file, refer to `?nfhs5_download`.
-
-### Download and build from the command line
+### Set up from the command line
 
 The package includes a command-line tool, `nfhs5`. Installation of an R
 package does not put a command on your `PATH`. Thus, install the tool one
@@ -83,16 +136,41 @@ time, in a directory that is on your `PATH`:
 nfhs5_install_cli("~/.local/bin")
 ```
 
-Then one command downloads the files, builds the database and shows the
-tables:
+Open a new terminal. Then one command downloads the Stata files, builds the
+Parquet files and `labels.duckdb`, and shows the tables:
 
 ```sh
 nfhs5 setup ~/data/nfhs5_dta ~/data/nfhs5
 ```
 
-The tool also has the commands `download`, `build` and `status`. To use
-only some tables, add `--tables=couples,men`. For all the commands and
-options, run `nfhs5 help`.
+The first folder is for the Stata files. The second folder is for the
+Parquet files. At the end, `setup` shows each table with its number of rows and its size
+in MB. You can also do the steps one at a time:
+
+```sh
+nfhs5 download ~/data/nfhs5_dta                 # Stata files only
+nfhs5 build ~/data/nfhs5_dta ~/data/nfhs5       # Parquet files from the Stata files
+nfhs5 status ~/data/nfhs5                       # tables, rows and MB
+```
+
+Options:
+
+```sh
+nfhs5 setup ~/data/nfhs5_dta ~/data/nfhs5 --tables=individual,children
+nfhs5 download ~/data/nfhs5_dta --project="The name of your DHS project"
+nfhs5 download ~/data/nfhs5_dta --email=you@example.org --password='your-password'
+nfhs5 help
+```
+
+`--tables` uses only the tables that you name. The default is `all`.
+If you downloaded the Stata files from the DHS website, use `nfhs5 build`
+only. The tool does not need a login for `build` and `status`.
+
+Without `nfhs5_install_cli()`, you can run the tool with `Rscript`:
+
+```sh
+Rscript "$(Rscript -e 'cat(system.file("bin/nfhs5", package = "nfhs5"))')" help
+```
 
 ## Build the database
 

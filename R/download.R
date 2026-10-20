@@ -139,10 +139,11 @@ nfhs5_download <- function(dest, tables = NULL, email = NULL, password = NULL, p
   typed <- typed[vapply(login[names(typed)], is.null, logical(1))]
   if (length(typed) && !(interactive() || isatty(stdin()))) {
     rc_path <- .nfhs5_dhsrc_path()
+    args <- c(DHS_EMAIL = "email", DHS_PASSWORD = "password")[names(typed)]
     cli::cli_abort(c(
       "Give your DHS login.",
-      "i" = "Set {.envvar {names(typed)}}, or write {?it/them} in {.path {rc_path}}."
-    ))
+      "i" = "Give {.arg {args}}, set {.envvar {names(typed)}}, or write {?it/them} in {.path {rc_path}}."
+    ), class = "nfhs5_login_missing", args = unname(args))
   }
   for (k in names(typed)) login[[k]] <- .nfhs5_ask(typed[[k]], secret = k == "DHS_PASSWORD")
   structure(login, typed = names(typed))
