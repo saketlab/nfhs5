@@ -9,7 +9,8 @@ nfhs5_domain(con, domain, decode = FALSE)
 \arguments{
 \item{con}{Connection from \code{\link[=nfhs5_connect]{nfhs5_connect()}}.}
 
-\item{domain}{One of \code{\link[=nfhs5_domains]{nfhs5_domains()}}.}
+\item{domain}{One of \code{\link[=nfhs5_domains]{nfhs5_domains()}}. Run \code{\link[=nfhs5_domain_info]{nfhs5_domain_info()}} to browse
+domains by category.}
 
 \item{decode}{If \code{TRUE}, the function collects the data and decodes factor
 variables. The default gives a lazy \code{tbl_dbi} with raw numeric codes.}
@@ -26,8 +27,11 @@ collects the data and adds \verb{_label} columns for factor variables.
 DuckDB must calculate before you collect the data.
 }
 \details{
-Each domain includes the three survey design variables (\code{v005}, \code{v021},
-\code{v022}). Thus, you can give the result directly to \code{\link[=nfhs5_svydesign]{nfhs5_svydesign()}}.
+Each domain automatically includes the survey design variables for its
+recode (\code{v005}/\code{v021}/\code{v022} for women/children/births,
+\code{hv005}/\code{hv021}/\code{hv022} for \code{household}, \code{mv005}/\code{mv021}/\code{mv022} for \code{men},
+plus \code{d005} for \code{domestic_violence}). Thus, you can give the collected
+result directly to \code{\link[=nfhs5_svydesign]{nfhs5_svydesign()}}.
 }
 \examples{
 \dontshow{if (!is.null(getOption("nfhs5.data_dir"))) withAutoprint(\{ # examplesIf}

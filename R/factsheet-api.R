@@ -6,6 +6,10 @@
 #' mortality rates (indicators 22 and 24-27) come from [nfhs5_fertility()]
 #' and [nfhs5_child_mortality()].
 #'
+#' @param topic Optional topic name (case-insensitive) to filter by, for example
+#'   `"Anaemia"` or `"Maternal care"`. Default `NULL` returns all topics.
+#' @param search Optional keyword (case-insensitive) to search in indicator
+#'   `name`, `topic`, and `label`. Default `NULL` returns all indicators.
 #' @return A tibble with `indicator` (fact sheet number), `name` (the short
 #'   name that [nfhs5_factsheet()] and [nfhs5_explain()] accept), `topic`,
 #'   `label`, `recode` (the NFHS-5 file for the indicator) and `status`: how
@@ -20,15 +24,34 @@
 #'
 #' @examples
 #' nfhs5_factsheet_indicators()
-nfhs5_factsheet_indicators <- function() {
+#' nfhs5_factsheet_indicators(topic = "Anaemia")
+#' nfhs5_factsheet_indicators(search = "stunting")
+nfhs5_factsheet_indicators <- function(topic = NULL, search = NULL) {
   defs <- .nfhs5_fs_defs()
   meta <- .nfhs5_fs_meta()
   meta <- meta[meta$indicator %in% as.numeric(names(defs)), ]
-  tibble::tibble(
+  out <- tibble::tibble(
     indicator = as.integer(meta$indicator), name = meta$name, topic = meta$topic, label = meta$label,
     recode = vapply(defs[as.character(meta$indicator)], `[[`, character(1), "recode"),
     status = meta$status, note = meta$note
   )
+  if (!is.null(topic)) {
+    .check_scalar_string(topic, "topic")
+    keep <- tolower(out$topic) == tolower(topic)
+    if (!any(keep)) {
+      cli::cli_abort(c(
+        "x" = "Unknown topic {.val {topic}}.",
+        "i" = "Available topics: {.val {unique(out$topic)}}"
+      ))
+    }
+    out <- out[keep, , drop = FALSE]
+  }
+  if (!is.null(search)) {
+    .check_scalar_string(search, "search")
+    hay <- paste(out$name, out$topic, out$label)
+    out <- out[grepl(tolower(search), tolower(hay), fixed = TRUE), , drop = FALSE]
+  }
+  out
 }
 
 
@@ -56,11 +79,14 @@ nfhs5_factsheet_indicators <- function() {
 #' @param indicators Indicator names (such as `"stunting"`) or fact sheet
 #'   numbers to calculate, or `NULL` for all of [nfhs5_factsheet_indicators()].
 #'   [nfhs5_explain()] shows how the package calculates each of them.
-#' @return A tibble with `indicator`, `name`, `label`, `v024` (state code, `NA` for
-#'   India), `sdist` (district code, district level only), `residence`
-#'   (`"total"`, `"urban"`, `"rural"`), `value`, and `n` (unweighted
-#'   number of cases). Values are percentages. Indicators 3 and 4 are females
-#'   for each 1,000 males, and indicator 47 is a mean cost in rupees.
+#' @param topic Optional topic name (case-insensitive) from
+#'   [nfhs5_factsheet_indicators()], for example `"Anaemia"`. Ignored if
+#'   `indicators` is given.
+#' @return A tibble with `indicator`, `name`, `topic`, `label`, `v024` (state
+#'   code, `NA` for India), `sdist` (district code, district level only),
+#'   `residence` (`"total"`, `"urban"`, `"rural"`), `value`, and `n`
+#'   (unweighted number of cases). Values are percentages. Indicators 3 and 4
+#'   are females for each 1,000 males, and indicator 47 is a mean cost in rupees.
 #' @export
 #' @seealso [nfhs5_factsheet_indicators()]
 #'
@@ -69,14 +95,19 @@ nfhs5_factsheet_indicators <- function() {
 #' fs <- nfhs5_factsheet(con, indicators = c("stunting", "anaemia_women"))
 #' nfhs5_decode(fs, con, v024, table = "individual")
 #' nfhs5_disconnect(con)
-nfhs5_factsheet <- function(con, level = c("state", "district"), indicators = NULL) {
+nfhs5_factsheet <- function(con, level = c("state", "district"), indicators = NULL, topic = NULL) {
   level <- match.arg(level)
+  if (is.null(indicators) && !is.null(topic)) {
+    indicators <- nfhs5_factsheet_indicators(topic = topic)$indicator
+  }
   defs <- .nfhs5_fs_select(indicators)
+  .nfhs5_check_con(con)
   tables <- vapply(defs, function(d) .NFHS5_FS_RECODES[[d$recode]][["table"]], character(1))
   res <- dplyr::bind_rows(lapply(split(defs, tables), .nfhs5_fs_compute, con = con, level = level))
   res$name <- .nfhs5_fs_lookup(res$indicator, "name")
+  res$topic <- .nfhs5_fs_lookup(res$indicator, "topic")
   res$label <- .nfhs5_fs_lookup(res$indicator, "label")
-  dplyr::relocate(res, "indicator", "name", "label")
+  dplyr::relocate(res, "indicator", "name", "topic", "label")
 }
 
 

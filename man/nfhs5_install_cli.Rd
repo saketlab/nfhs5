@@ -27,8 +27,9 @@ Installation of an R package does not put a command on the \code{PATH}.
 Thus, you must do this step one time. If you install the package in a
 different R library, do this step again.
 
-The tool has these commands: \code{download}, \code{build}, \code{setup} and \code{status}.
-For the full list of commands and options, type \verb{nfhs5 help}.
+The tool has these commands: \code{download}, \code{build}, \code{setup}, \code{status} and
+\code{questionnaires}. For the full list of commands and options, type
+\verb{nfhs5 help}.
 }
 \examples{
 \dontrun{

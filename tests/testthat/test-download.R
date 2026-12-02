@@ -28,7 +28,7 @@ test_that(".nfhs5_save_dhsrc() merges values and only the user can read the file
   writeLines("DHS_PROJECT=p", rc)
   withr::local_options(nfhs5.dhsrc = rc)
   .nfhs5_save_dhsrc(list(DHS_EMAIL = "a@b.org", DHS_PASSWORD = "p=w"))
-  expect_equal(.nfhs5_read_dhsrc(), list(DHS_PROJECT = "p", DHS_EMAIL = "a@b.org", DHS_PASSWORD = "p=w"))
+  expect_equal(.nfhs5_read_dhsrc(), list(DHS_PROJECT = "p", DHS_EMAIL = "a@b.org", DHS_PASSWORD = "p=w"), ignore_attr = TRUE)
   skip_on_os("windows")
   expect_equal(as.character(file.mode(rc)), "600")
 })
@@ -38,9 +38,12 @@ test_that(".nfhs5_parse_dhs_projects() reads the project list of the login page"
     '<select name="proj_id"><option value="">-- Please select a Project --</option>',
     '<option value="123">The burden of non-communicable dise...</option>',
     '<option value="123">The burden of non-communicable dise...</option>',
-    '<option value="456">Short project</option></select>'
+    '<option value="456">Health &amp; Nutrition in India&#39;s States</option></select>'
   )
-  expect_equal(.nfhs5_parse_dhs_projects(html), c("The burden of non-communicable dise", "Short project"))
+  expect_equal(
+    .nfhs5_parse_dhs_projects(html),
+    c("The burden of non-communicable dise", "Health & Nutrition in India's States")
+  )
   expect_length(.nfhs5_parse_dhs_projects("<html>Login failed</html>"), 0)
 })
 
@@ -79,4 +82,20 @@ test_that("nfhs5_download() does not download tables that are already in dest", 
   local_mocked_bindings(get_datasets = function(...) stop("no download expected"), .package = "rdhs")
   expect_message(out <- nfhs5_download(dest, tables = "men"), "already")
   expect_identical(out, normalizePath(dest))
+})
+
+test_that("nfhs5_questionnaire_urls includes factsheet and nfhs5_download_factsheet skips existing PDF", {
+  urls <- nfhs5_questionnaire_urls()
+  expect_true("factsheet" %in% urls$form)
+  fs_row <- urls[urls$form == "factsheet", , drop = FALSE]
+  expect_true(startsWith(fs_row$url, "https://"))
+
+  dest <- withr::local_tempdir()
+  pdf_path <- file.path(dest, fs_row$filename)
+  writeLines("%PDF-1.4", pdf_path)
+  res <- suppressMessages(nfhs5_download_factsheet(dest, overwrite = FALSE))
+  expect_s3_class(res, "tbl_df")
+  expect_equal(res$form, "factsheet")
+  expect_false(res$downloaded)
+  expect_equal(res$path, normalizePath(pdf_path))
 })

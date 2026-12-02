@@ -4,7 +4,12 @@
 \alias{nfhs5_factsheet}
 \title{Calculate NFHS-5 fact sheet indicators}
 \usage{
-nfhs5_factsheet(con, level = c("state", "district"), indicators = NULL)
+nfhs5_factsheet(
+  con,
+  level = c("state", "district"),
+  indicators = NULL,
+  topic = NULL
+)
 }
 \arguments{
 \item{con}{Connection from \code{\link[=nfhs5_connect]{nfhs5_connect()}}.}
@@ -14,13 +19,17 @@ nfhs5_factsheet(con, level = c("state", "district"), indicators = NULL)
 \item{indicators}{Indicator names (such as \code{"stunting"}) or fact sheet
 numbers to calculate, or \code{NULL} for all of \code{\link[=nfhs5_factsheet_indicators]{nfhs5_factsheet_indicators()}}.
 \code{\link[=nfhs5_explain]{nfhs5_explain()}} shows how the package calculates each of them.}
+
+\item{topic}{Optional topic name (case-insensitive) from
+\code{\link[=nfhs5_factsheet_indicators]{nfhs5_factsheet_indicators()}}, for example \code{"Anaemia"}. Ignored if
+\code{indicators} is given.}
 }
 \value{
-A tibble with \code{indicator}, \code{name}, \code{label}, \code{v024} (state code, \code{NA} for
-India), \code{sdist} (district code, district level only), \code{residence}
-(\code{"total"}, \code{"urban"}, \code{"rural"}), \code{value}, and \code{n} (unweighted
-number of cases). Values are percentages. Indicators 3 and 4 are females
-for each 1,000 males, and indicator 47 is a mean cost in rupees.
+A tibble with \code{indicator}, \code{name}, \code{topic}, \code{label}, \code{v024} (state
+code, \code{NA} for India), \code{sdist} (district code, district level only),
+\code{residence} (\code{"total"}, \code{"urban"}, \code{"rural"}), \code{value}, and \code{n}
+(unweighted number of cases). Values are percentages. Indicators 3 and 4
+are females for each 1,000 males, and indicator 47 is a mean cost in rupees.
 }
 \description{
 Calculates the indicators of the official NFHS-5 state and district fact

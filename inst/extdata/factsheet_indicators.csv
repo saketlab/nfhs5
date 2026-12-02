@@ -11,7 +11,7 @@
 10,"clean_cooking_fuel","Household","Households using clean fuel for cooking","reproduces",
 11,"iodized_salt","Household","Households using iodized salt","reproduces",
 12,"health_insurance","Household","Households with any usual member covered under a health insurance/financing scheme","approximate","Matches for India and the phase-2 states. Some phase-1 fact sheets are lower than the final data."
-13,"preprimary_school","Household","Children age 5 years who attended pre-primary school during the school year 2019-20","approximate","Grade 0 of the current school year gives a value that is a little too high."
+13,"preprimary_school","Education","Children age 5 years who attended pre-primary school during the school year 2019-20","approximate","Grade 0 of the current school year gives a value that is a little too high."
 14,"women_literate","Education","Women who are literate","reproduces","Phase-1 fact sheets (Dec 2020) counted each woman who went to secondary school as literate. Phase-2 and India use 'completed standard 9 or can read a sentence'."
 15,"men_literate","Education","Men who are literate","reproduces","Phase-1 fact sheets used a more loose literacy rule. Refer to women_literate."
 16,"women_10yrs_school","Education","Women with 10 or more years of schooling","reproduces",

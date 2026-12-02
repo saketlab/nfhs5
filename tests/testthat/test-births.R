@@ -30,7 +30,9 @@ test_that("nfhs5_birth_history gives the earlier boys and girls, and removes twi
     b0 = c(0, 0, 0, 1, 2, 0),
     b4 = c(2, 2, 1, 1, 2, 1)
   ))
-  res <- nfhs5_birth_history(con) |> dplyr::collect() |> dplyr::arrange(caseid, bord)
+  res <- nfhs5_birth_history(con) |>
+    dplyr::collect() |>
+    dplyr::arrange(caseid, bord)
   expect_equal(res$caseid, c("a", "a", "a", "c"))
   expect_equal(res$sequence, c("F", "FF", "FFM", "M"))
   expect_equal(res$prior_girls, c(0, 1, 2, 0))

@@ -16,7 +16,7 @@ library(knitr)
 
 # Load all indiastack packages from source, so that cross-round vignettes can
 # use nfhs3/nfhs4/nfhs5 without a full new installation.
-for (pkg_dir in c(".", "../nfhs3", "../nfhs4")) {
+for (pkg_dir in c(".", "../nfhs1", "../nfhs2", "../nfhs3", "../nfhs4")) {
   if (file.exists(file.path(pkg_dir, "DESCRIPTION"))) {
     pkgload::load_all(pkg_dir, quiet = TRUE)
   }

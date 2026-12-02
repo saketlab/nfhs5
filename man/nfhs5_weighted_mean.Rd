@@ -14,7 +14,8 @@ nfhs5_weighted_mean(df, ..., by = NULL, wt = NULL, scale = 1)
 \item{by}{Optional character vector of group columns, for example \code{"v024"}.}
 
 \item{wt}{Weight column (bare name or string). The default is the first
-weight column (\code{v005}, \code{mv005}, \code{hv005}) that is in \code{df}.}
+weight column (\code{v005}, \code{mv005}, \code{hv005}, or \code{weight} for pooled data)
+that is in \code{df}.}
 
 \item{scale}{Multiplier for the means. Use \code{100} for percentages.}
 }

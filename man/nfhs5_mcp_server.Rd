@@ -28,13 +28,14 @@ function suppresses smaller cells. Default \code{25}.}
 Does not return. The server blocks the R process.
 }
 \description{
-The server has only six MCP tools: \code{\link[=nfhs5_mcp_list_domains]{nfhs5_mcp_list_domains()}},
-\code{\link[=nfhs5_mcp_list_variables]{nfhs5_mcp_list_variables()}}, \code{\link[=nfhs5_mcp_list_states]{nfhs5_mcp_list_states()}},
-\code{\link[=nfhs5_mcp_summary_stats]{nfhs5_mcp_summary_stats()}}, \code{\link[=nfhs5_mcp_proportion]{nfhs5_mcp_proportion()}}, and
-\code{\link[=nfhs5_mcp_correlation]{nfhs5_mcp_correlation()}}. All of them are aggregate-only, with cell-size
-suppression (refer to \code{?nfhs5_mcp_summary_stats}). \code{session_tools} is
-always off, thus the server never gives the built-in \code{mcptools} tools that
-run arbitrary R code in a live session.
+The server exposes read-only, aggregate-only MCP tools with cell-size
+suppression (refer to \code{?nfhs5_mcp_summary_stats}): \code{get_state} (server
+readiness and suppression settings via \code{\link[=nfhs5_state]{nfhs5_state()}}),
+\code{\link[=nfhs5_mcp_list_domains]{nfhs5_mcp_list_domains()}}, \code{\link[=nfhs5_mcp_list_variables]{nfhs5_mcp_list_variables()}},
+\code{\link[=nfhs5_mcp_list_states]{nfhs5_mcp_list_states()}}, \code{\link[=nfhs5_mcp_summary_stats]{nfhs5_mcp_summary_stats()}},
+\code{\link[=nfhs5_mcp_proportion]{nfhs5_mcp_proportion()}}, and \code{\link[=nfhs5_mcp_correlation]{nfhs5_mcp_correlation()}}. \code{session_tools} is
+always off, thus the built-in \code{mcptools} tools that run R code are not
+available.
 }
 \details{
 \code{type = "stdio"} (the default) is for a client that starts this process.

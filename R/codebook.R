@@ -25,7 +25,7 @@
 #' nfhs5_codebook(con, browse = FALSE) |>
 #'   dplyr::filter(grepl("anemia", variable_label, ignore.case = TRUE))
 #' nfhs5_disconnect(con)
-nfhs5_codebook <- function(con, table = NULL, browse = interactive(),
+nfhs5_codebook <- function(con, table = NULL, browse = .nfhs5_can_prompt(interactive_only = TRUE),
                            include_empty = FALSE) {
   table <- .check_table_arg(table)
   inner_filter <- if (!is.null(table)) "WHERE table_name = ?" else ""
@@ -65,7 +65,7 @@ nfhs5_codebook <- function(con, table = NULL, browse = interactive(),
 
   cb <- tibble::as_tibble(.labels_query(con, q, params))
 
-  if (browse) {
+  if (isTRUE(browse)) {
     .browse_codebook(cb)
   }
 
@@ -121,7 +121,7 @@ nfhs5_codebook <- function(con, table = NULL, browse = interactive(),
 nfhs5_render_codebook <- function(con,
                                   file = tempfile("nfhs5_codebook", fileext = ".html"),
                                   table = NULL,
-                                  open = interactive()) {
+                                  open = .nfhs5_can_prompt(interactive_only = TRUE)) {
   cb <- nfhs5_codebook(con, table = table, browse = FALSE)
 
   lines <- c(
@@ -181,38 +181,59 @@ nfhs5_render_codebook <- function(con,
   writeLines(lines, file)
   cli::cli_alert_success("Wrote the codebook to {.path {normalizePath(file)}}")
 
-  if (open) utils::browseURL(file)
+  if (isTRUE(open)) utils::browseURL(file)
   invisible(file)
 }
 
 
 .nfhs5_var_topic <- function(variable, table) {
-  # Remove the repeat-instance suffix (b6_01 -> b6)
-  base_var <- sub("_[0-9]+$", "", variable)
-  # The number-range scheme applies only to v-prefixed variables
-  is_v <- grepl("^v[0-9]", base_var)
-  num <- suppressWarnings(as.integer(gsub("[^0-9]", "", base_var)))
+  # repeat-instance suffixes: b6_01 -> b6
+  base_var <- tolower(sub("_[0-9]+$", "", variable))
+  # men's mv106 uses the v106 section
+  core_v <- sub("^mv", "v", base_var)
+  is_v <- grepl("^v[0-9]", core_v)
+  v_num <- suppressWarnings(as.integer(sub("^v([0-9]+).*", "\\1", ifelse(is_v, core_v, NA_character_))))
+  is_hv <- grepl("^hv[0-9]", base_var)
+  hv_num <- suppressWarnings(as.integer(sub("^hv([0-9]+).*", "\\1", ifelse(is_hv, base_var, NA_character_))))
+  is_bio_h <- grepl("^(ha|hb|hc)[0-9]", base_var)
+  bio_num <- suppressWarnings(as.integer(sub("^(?:ha|hb|hc)([0-9]+).*", "\\1", ifelse(is_bio_h, base_var, NA_character_))))
+
   dplyr::case_when(
-    table == "births" ~ "Birth record",
-    startsWith(variable, "hw") ~ "Child anthropometry",
-    grepl("^s[0-9]", variable) ~ "State-specific module",
-    startsWith(variable, "ml") ~ "Malaria",
-    grepl("^b[0-9]", base_var) ~ "Reproductive history",
-    grepl("^m[0-9]", base_var) ~ "Maternal and child health",
+    table == "fieldworker" | grepl("^fw[0-9]", base_var) ~ "Fieldworker",
+    table == "wealth" | startsWith(base_var, "wlth") ~ "Wealth index",
+    table == "village" ~ "Village characteristics",
+    grepl("^d[0-9]", base_var) ~ "Domestic violence",
+    grepl("^(shb|sb|smb)[0-9]", base_var) ~ "Biomarkers and non-communicable diseases",
+    is_bio_h & !is.na(bio_num) & bio_num >= 51L & bio_num <= 59L ~ "Anaemia and biomarkers",
+    startsWith(base_var, "hw") | grepl("^hc[0-9]", base_var) ~ "Child anthropometry",
+    grepl("^(ha|hb)[0-9]", base_var) ~ "Adult anthropometry and biomarkers",
+    startsWith(base_var, "ml") | startsWith(base_var, "hml") ~ "Malaria",
+    startsWith(base_var, "mm") ~ "Maternal mortality",
+    startsWith(base_var, "vcal") ~ "Contraceptive calendar",
+    grepl("^(s|sh|sm)[0-9]", base_var) ~ "Survey-specific module",
+    base_var %in% c(
+      "sdist", "shdist", "smdist", "sdistri", "smdistri", "ssdist",
+      "sweight", "shweight", "smweight", "sdweight", "shmweight",
+      "sphase", "shphase", "smphase", "awfactt", "awfactu", "awfactr", "awfacte", "awfactw"
+    ) ~ "Survey administration",
+    grepl("^b[0-9]", base_var) | base_var %in% c("bord", "bidx") ~ "Reproductive history",
+    table == "births" & !is_v ~ "Birth record",
+    grepl("^m[0-9]", base_var) | base_var == "midx" ~ "Maternal and child health",
     grepl("^h[0-9]", base_var) ~ "Maternal and child health",
+    is_hv & (is.na(hv_num) | hv_num < 100L) ~ "Survey administration",
+    is_hv & hv_num < 200L ~ "Household roster",
+    is_hv ~ "Household characteristics",
     !is_v ~ "Other",
-    is.na(num) | num < 100 ~ "Survey administration",
-    num < 200 ~ "Respondent background",
-    num < 300 ~ "Reproductive history",
-    num < 400 ~ "Contraception",
-    num < 500 ~ "Maternal and child health",
-    num < 600 ~ "Marriage and cohabitation",
-    num < 700 ~ "Fertility preferences",
-    num < 800 ~ "Other health issues",
-    num < 900 ~ "Sexual activity",
-    num < 1000 ~ "Husband's background and women's work",
-    num < 1100 ~ "HIV/AIDS and STIs",
-    num < 1200 ~ "Domestic violence",
+    is.na(v_num) | v_num < 100L ~ "Survey administration",
+    v_num < 200L ~ "Respondent background",
+    v_num < 300L ~ "Reproductive history",
+    v_num < 400L ~ "Contraception",
+    v_num < 500L ~ "Maternal and child health",
+    v_num < 600L ~ "Marriage and sexual activity",
+    v_num < 700L ~ "Fertility preferences",
+    v_num < 750L ~ "Husband's background and women's work",
+    v_num >= 801L & v_num <= 806L ~ "Survey administration",
+    v_num < 900L ~ "HIV/AIDS and STIs",
     TRUE ~ "Other"
   )
 }

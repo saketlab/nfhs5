@@ -33,6 +33,18 @@ test_that(".nfhs5_var_topic only applies the numeric section scheme to v-prefixe
   expect_equal(nfhs5:::.nfhs5_var_topic("m14_1", "individual"), "Maternal and child health")
   expect_equal(nfhs5:::.nfhs5_var_topic("h1_1", "individual"), "Maternal and child health")
   expect_equal(nfhs5:::.nfhs5_var_topic("caseid", "individual"), "Other")
+  # Verify complete DHS recode prefix and section classification
+  expect_equal(nfhs5:::.nfhs5_var_topic("v714", "individual"), "Husband's background and women's work")
+  expect_equal(nfhs5:::.nfhs5_var_topic("v751", "individual"), "HIV/AIDS and STIs")
+  expect_equal(nfhs5:::.nfhs5_var_topic("v801", "individual"), "Survey administration")
+  expect_equal(nfhs5:::.nfhs5_var_topic("d106", "individual"), "Domestic violence")
+  expect_equal(nfhs5:::.nfhs5_var_topic("hv005", "household"), "Survey administration")
+  expect_equal(nfhs5:::.nfhs5_var_topic("hv105", "household_member"), "Household roster")
+  expect_equal(nfhs5:::.nfhs5_var_topic("hv206", "household"), "Household characteristics")
+  expect_equal(nfhs5:::.nfhs5_var_topic("hc70", "household_member"), "Child anthropometry")
+  expect_equal(nfhs5:::.nfhs5_var_topic("hc57", "household_member"), "Anaemia and biomarkers")
+  expect_equal(nfhs5:::.nfhs5_var_topic("shb16", "household_member"), "Biomarkers and non-communicable diseases")
+  expect_equal(nfhs5:::.nfhs5_var_topic("mv106", "men"), "Respondent background")
 })
 
 

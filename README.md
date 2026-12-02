@@ -1,16 +1,17 @@
 # nfhs5 <img src="man/figures/logo.png" align="right" height="139" alt="nfhs5 logo" />
 
 <!-- badges: start -->
+[![R-CMD-check](https://github.com/saketlab/nfhs5/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/saketlab/nfhs5/actions/workflows/R-CMD-check.yaml)
 [![pkgdown](https://img.shields.io/badge/docs-nfhs5.saketlab.org-blue)](https://nfhs5.saketlab.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://opensource.org/licenses/MIT)
 <!-- badges: end -->
 
 nfhs5 is an R package for analysis of the unit-level data of the fifth
 [National Family Health Survey](https://dhsprogram.com/methodology/survey/survey-display-541.cfm)
-of India (NFHS-5, 2019-21). The survey covers all states, union territories
-and districts. The package finds variables, decodes value labels, sets up the
-survey design, calculates standard indicators and maps results by state and
-district.
+of India (NFHS-5, 2019-21). Builds and analyses run on a laptop with 8 GB of
+RAM. The survey covers all states, union territories and districts. The package
+finds variables, decodes value labels, sets up the survey design, reproduces the
+official NFHS-5 Fact Sheets, and maps results by state and district.
 
 ## Installation
 
@@ -21,20 +22,49 @@ install.packages("nfhs5")
 ## Get the data
 
 The DHS Program gives NFHS-5 only to registered users. Register at the
-[DHS Program](https://dhsprogram.com/data/dataset_admin/login_main.cfm),
-request the India 2019-21 datasets, and download the Stata files. Then
-convert them one time:
+[DHS Program](https://dhsprogram.com/data/dataset_admin/login_main.cfm) and
+request the India 2019-21 datasets. Then download and build in one step (or
+call `nfhs5_build()` if you already have the Stata DTA files):
 
 ```r
 library(nfhs5)
 
+# One-time guided DHS login setup inside R (no terminal needed; shared by nfhs1..nfhs5)
+setup_dhsrc()
+
+# One-step download (via DHS login) + build to Parquet and labels.duckdb
+nfhs5_setup("~/data/nfhs5_dta", "~/data/nfhs5")
+
+# Or if you already downloaded the Stata DTA files manually:
 nfhs5_build(
   dta_root   = "~/data/NFHS5",   # folder with the DTA files (any layout)
   output_dir = "~/data/nfhs5"
 )
+
+# Inspect what is built
+nfhs5_status("~/data/nfhs5")
+
+# Download the official public questionnaire PDFs and India National Fact Sheet (no DHS login needed)
+nfhs5_download_questionnaires("~/docs/nfhs5")
+nfhs5_download_factsheet("~/docs/nfhs5")
 ```
 
-`vignette("data-preparation")` gives the folder layout and the options.
+All five packages (`nfhs1` through `nfhs5`) share one DHS login file by default,
+so you only enter your DHS credentials once. `vignette("data-preparation")`
+gives the folder layout and the options.
+
+## Cross-round analysis (NFHS-1 to NFHS-5)
+
+The [`bharatversh`](https://github.com/saketlab/bharatversH) package pools and
+compares `nfhs1` to `nfhs5`, and maps NFHS indicators to LASI Wave 1. Each round
+package gives it the same harmonized rows with `nfhs5_harmonize()`:
+
+```r
+cons <- bharatversh::bharatversh_nfhs_connect(base_dir = "~/data")
+pooled <- bharatversh::bharatversh_nfhs_pool(cons, "nutrition", era = "nfhs1")
+nfhs5_svyby(nfhs5_svydesign(pooled), ~stunted, ~round)
+bharatversh::bharatversh_nfhs_disconnect(cons)
+```
 
 ## New to survey data?
 
@@ -92,12 +122,10 @@ fewer than 25 respondents. `vignette("using-mcp")` gives the setup.
 
 ## Memory
 
-Queries run in DuckDB. `nfhs5_connect()` sets a `memory_limit` (1GB by
-default) and lets DuckDB write temporary data to disk. Thus summaries and
-joins work on a standard laptop.
-
-`nfhs5_build()` needs approximately 4GB of free memory for the widest
-recodes, household and individual. With `tagged_na = "drop"`, it needs
-approximately 3GB, but it does not record which answers are missing. Keep the
-default `chunk_bytes`. On these wide tables, smaller chunks make the build
-slower and use more memory.
+- **Queries (`nfhs5_connect()`)** run lazily in DuckDB with
+  `memory_limit = "1GB"` and spill to `temp_directory`. Results stay in DuckDB
+  until you call `collect()`.
+- **Builds (`nfhs5_build()`)** read the Stata files in chunks
+  (`chunk_bytes = 1e9`) and stop if the estimate exceeds `max_memory = "6GB"`.
+  `tagged_na = "drop"` lowers peak memory. Keep the default `chunk_bytes`: on
+  wide tables, small chunks make builds slower.

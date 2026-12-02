@@ -35,8 +35,16 @@
   }
   unknown <- setdiff(ids, as.numeric(names(defs)))
   if (length(unknown)) {
+    hints <- character()
+    if (any(unknown %in% c(22, 24))) {
+      hints <- c(hints, "i" = "Indicators 22 (TFR) and 24 (adolescent fertility) are period rates. Use {.fn nfhs5_fertility}.")
+    }
+    if (any(unknown %in% c(25, 26, 27))) {
+      hints <- c(hints, "i" = "Indicators 25-27 (NNMR, IMR, U5MR) are period mortality rates. Use {.fn nfhs5_child_mortality}.")
+    }
     cli::cli_abort(c(
       "x" = "Indicator{?s} that {.fn nfhs5_factsheet} does not calculate: {.val {unknown}}.",
+      hints,
       "i" = "Refer to {.fn nfhs5_factsheet_indicators}."
     ), call = rlang::caller_env())
   }
@@ -76,8 +84,10 @@
 )
 
 .nfhs5_fs_term <- function(e) {
-  for (t in .NFHS5_FS_TERMS) if (identical(e, t[[1]])) {
-    return(t[[2]])
+  for (t in .NFHS5_FS_TERMS) {
+    if (identical(e, t[[1]])) {
+      return(t[[2]])
+    }
   }
   NA_character_
 }

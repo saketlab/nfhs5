@@ -23,8 +23,8 @@ test_that("state codes carry the harmonised names in every label lookup", {
 
 test_that("label lookups fail clearly without labels.duckdb", {
   con <- .nfhs5_bare_con("SELECT 1 AS v024")
-  expect_error(nfhs5_var_label(con, "v024"), "labels.duckdb is not available")
-  expect_error(nfhs5_val_labels(con, "v024"), "labels.duckdb is not available")
+  expect_error(nfhs5_var_label(con, "v024"), "labels.duckdb is not attached")
+  expect_error(nfhs5_val_labels(con, "v024"), "labels.duckdb is not attached")
 })
 
 test_that("nfhs5_decode refuses to overwrite an existing column unless asked", {

@@ -4,19 +4,13 @@ Version: 0.1.0
 Authors@R: 
     person("Saket", "Choudhary", , "saketc@iitb.ac.in", role = c("aut", "cre"),
            comment = c(ORCID = "0000-0001-5202-7633"))
-Description: Tools for analyzing unit-level microdata from India's fifth
-    National Family Health Survey (NFHS-5, 2019-21), the Demographic and
-    Health Survey (DHS) round covering households, women, men and children
-    in every state and district. Converts the 'Stata' files distributed by
-    the DHS Program <https://dhsprogram.com> into 'Parquet', queries them
-    with 'DuckDB', and provides variable search, value-label decoding,
-    survey-weighted estimation with the 'survey' package, standard
-    indicators (anemia, stunting, child mortality) and state and district
-    maps. The survey design and indicators are described in IIPS and ICF
-    (2021) <https://dhsprogram.com/pubs/pdf/FR375/FR375.pdf>. The survey
-    data themselves are not included; users must register with the DHS
-    Program, and the package can then download the files with their
-    account.
+Description: Query unit-level microdata from India's fifth National Family
+    Health Survey (NFHS-5, 2019-21). Converts the 'Stata' files from the DHS
+    Program <https://dhsprogram.com> to 'Parquet' and queries them with
+    'DuckDB'. Includes variable search, label decoding, survey-weighted
+    estimates, fact sheet indicators and maps. See IIPS and ICF (2021)
+    <https://dhsprogram.com/pubs/pdf/FR375/FR375.pdf>. The data are not
+    included; users need a DHS Program account.
 License: MIT + file LICENSE
 URL: https://nfhs5.saketlab.org, https://github.com/saketlab/nfhs5
 BugReports: https://github.com/saketlab/nfhs5/issues
@@ -52,7 +46,7 @@ Suggests:
     withr
 VignetteBuilder: 
     knitr
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.1
 Config/testthat/edition: 3
 Encoding: UTF-8
 Language: en-US

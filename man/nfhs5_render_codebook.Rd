@@ -8,7 +8,7 @@ nfhs5_render_codebook(
   con,
   file = tempfile("nfhs5_codebook", fileext = ".html"),
   table = NULL,
-  open = interactive()
+  open = .nfhs5_can_prompt(interactive_only = TRUE)
 )
 }
 \arguments{

@@ -82,6 +82,8 @@ nfhs5_connect <- function(data_dir = getOption("nfhs5.data_dir"), read_only = TR
   attr(con, "nfhs5_labels") <- labels_ok
   attr(con, "nfhs5_parquet") <- stats::setNames(parquet_files, tbl_names)
   attr(con, "nfhs5_fields") <- new.env(parent = emptyenv())
+  attr(con, "nfhs_pkg") <- "nfhs5"
+  attr(con, "nfhs_data_dir") <- data_dir
   cli::cli_alert_success(
     "Connected. {length(parquet_files)} table(s): {paste(tbl_names, collapse = ', ')}"
   )
@@ -123,6 +125,8 @@ nfhs5_connect <- function(data_dir = getOption("nfhs5.data_dir"), read_only = TR
 #' nfhs5_tables(con)
 #' nfhs5_disconnect(con)
 nfhs5_disconnect <- function(con) {
-  DBI::dbDisconnect(con, shutdown = TRUE)
+  if (.nfhs5_con_valid(con)) {
+    DBI::dbDisconnect(con, shutdown = TRUE)
+  }
   invisible(NULL)
 }

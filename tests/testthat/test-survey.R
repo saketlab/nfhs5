@@ -30,6 +30,13 @@ test_that("nfhs5_svydesign errors clearly when neither column set is present", {
   expect_error(nfhs5_svydesign(df), "v005.*v021.*v022")
 })
 
+test_that("nfhs5_svydesign gives beginner-friendly errors for lazy tbls and NA design columns", {
+  con <- .nfhs5_test_fixture()
+  expect_error(nfhs5_svydesign(nfhs5_table(con, "individual")), "collect")
+  df_na <- data.frame(v005 = c(1e6, NA, 1e6, 1e6), v021 = c(1, 1, 2, 2), v022 = 1, y = 1:4)
+  expect_error(suppressMessages(nfhs5_svydesign(df_na)), "NA")
+})
+
 test_that("nfhs5_svyby returns scaled estimate/se/ci columns per outcome, however many", {
   df <- data.frame(
     v005 = rep(1e6, 8), v021 = rep(1:4, 2), v022 = 1,

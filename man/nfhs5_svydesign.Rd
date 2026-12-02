@@ -8,9 +8,10 @@ nfhs5_svydesign(df, weight = NULL)
 }
 \arguments{
 \item{df}{A collected data frame with \code{v005}/\code{v021}/\code{v022} (individual
-recode), \code{mv005}/\code{mv021}/\code{mv022} (men's recode) or \code{hv005}/\code{hv021}/\code{hv022}
-(household / household member recode). Usually the result of
-\code{\link[=nfhs5_domain]{nfhs5_domain()}} or \code{\link[=nfhs5_table]{nfhs5_table()}}, then \code{\link[dplyr:collect]{dplyr::collect()}}.}
+recode), \code{mv005}/\code{mv021}/\code{mv022} (men's recode), \code{hv005}/\code{hv021}/\code{hv022}
+(household / household member recode), or pooled columns from
+\code{bharatversh::bharatversh_nfhs_pool()}. Usually the result of \code{\link[=nfhs5_domain]{nfhs5_domain()}} or \code{\link[=nfhs5_table]{nfhs5_table()}},
+then \code{\link[dplyr:collect]{dplyr::collect()}}.}
 
 \item{weight}{Optional weight column to use instead of the national weight
 of the recode. Examples: \code{"d005"} for the domestic violence module,
@@ -32,9 +33,12 @@ Finds the recode of \code{df} and uses its design columns:
 it, such as \code{mother_child}.
 \item \code{mv005}/\code{mv021}/\code{mv022} for the men's recode.
 \item \code{hv005}/\code{hv021}/\code{hv022} for the household and household member recodes.
+\item \code{weight}/\code{psu_pooled}/\code{strata_pooled} for pooled multi-round data of
+class \code{"nfhs_pooled"} from \code{bharatversh::bharatversh_nfhs_pool()}. These
+weights are already divided by 1e6.
 }
 
-All \code{\link[=nfhs5_domain]{nfhs5_domain()}} results include the individual recode columns.
+All \code{\link[=nfhs5_domain]{nfhs5_domain()}} results include the design columns for their recode.
 \subsection{Design variables}{
 \itemize{
 \item sample weight (integer: divide by 1e6 to get the probability weight).

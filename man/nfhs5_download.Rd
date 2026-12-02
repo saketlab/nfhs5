@@ -56,9 +56,11 @@ sources that has it:
 
 If you type the email or the password at the prompt, the function asks
 if it can save them in the login file after the download. Only your
-user can read this file. Then you do not type them again. The login file
-is \code{dhsrc} in \code{tools::R_user_dir("nfhs5", "config")}. To use a different
-file, for example \verb{~/.dhsrc}, set \code{options(nfhs5.dhsrc = "~/.dhsrc")}.
+user can read this file. Then you do not type them again. By default,
+\code{nfhs1} through \code{nfhs5} share one login file: \code{dhsrc} in
+\code{tools::R_user_dir("nfhs", "config")}. If that file does not exist, the
+function also checks the legacy \code{nfhs5} config directory and \verb{~/.dhsrc}.
+To use a different file, set \code{options(nfhs5.dhsrc = "~/.dhsrc")}.
 The file has one \code{KEY=value} line for each value, for example
 \code{DHS_EMAIL=you@example.org}.
 
@@ -76,5 +78,5 @@ nfhs5_build(dta, "~/data/nfhs5")
 }
 }
 \seealso{
-\code{\link[=nfhs5_build]{nfhs5_build()}}
+\code{\link[=nfhs5_build]{nfhs5_build()}}, \code{\link[=nfhs5_setup]{nfhs5_setup()}}, \code{\link[=nfhs5_status]{nfhs5_status()}}
 }

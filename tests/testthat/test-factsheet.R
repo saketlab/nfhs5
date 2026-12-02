@@ -4,6 +4,11 @@ test_that("every fact sheet indicator has a unique number, a label and a known r
   expect_false(anyNA(ind$label))
   expect_true(all(ind$recode %in% names(.NFHS5_FS_RECODES)))
   expect_true(all(ind$status %in% c("reproduces", "close", "approximate")))
+  expect_equal(ind$topic[ind$indicator == 13], "Education")
+  ed <- nfhs5_factsheet_indicators(topic = "Education")
+  expect_true(nrow(ed) > 0 && all(ed$topic == "Education"))
+  anem <- nfhs5_factsheet_indicators(search = "anaemia")
+  expect_true(nrow(anem) > 0)
 })
 
 test_that("nfhs5_factsheet rejects indicators it does not compute", {

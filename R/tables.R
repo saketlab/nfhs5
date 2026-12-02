@@ -1,6 +1,12 @@
 # Connections from nfhs5_connect() keep a cache of the column names. A view can have thousands of columns.
-# I() stops the dbExistsTable() probe of dbplyr, which plans all the columns of the view (0.3s to 0.7s)
-.nfhs5_tbl <- function(con, name) dplyr::tbl(con, I(name), vars = .nfhs5_fields(con, name))
+# SQL skips dbExistsTable(), which in duckdb >= 2.0 rejects I(name) and probes wide views
+.nfhs5_tbl <- function(con, name) {
+  dplyr::tbl(
+    con,
+    dbplyr::sql(paste0("SELECT * FROM ", DBI::dbQuoteIdentifier(con, name))),
+    vars = .nfhs5_fields(con, name)
+  )
+}
 
 .nfhs5_fields <- function(con, name) {
   cache <- attr(con, "nfhs5_fields")
@@ -13,6 +19,7 @@
 
 
 .nfhs5_partition_tbls <- function(con) {
+  .nfhs5_check_con(con)
   cached <- attr(con, "nfhs5_partition")
   if (!is.null(cached)) {
     return(cached)

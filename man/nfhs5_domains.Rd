@@ -7,11 +7,15 @@
 nfhs5_domains()
 }
 \value{
-Character vector of domain names.
+Character vector of domain names. \code{\link[=nfhs5_domain_info]{nfhs5_domain_info()}} describes
+them.
 }
 \description{
 List available research domains
 }
 \examples{
 nfhs5_domains()
+}
+\seealso{
+\code{\link[=nfhs5_domain_info]{nfhs5_domain_info()}}, \code{\link[=nfhs5_domain]{nfhs5_domain()}}
 }

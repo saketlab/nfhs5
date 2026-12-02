@@ -24,7 +24,14 @@
   if (anyDuplicated(x)) cli::cli_warn(message)
 }
 
-.nfhs5_geo_paths <- function(bharatviz_dir = NULL) {
+.nfhs5_geo_paths <- function(bharatviz_dir = NULL, data_dir = NULL) {
+  if (!is.null(data_dir)) {
+    dd <- normalizePath(data_dir, mustWork = TRUE)
+    return(list(
+      state = file.path(dd, "nfhs5_states.geojson"),
+      district = file.path(dd, "nfhs5_districts.geojson")
+    ))
+  }
   bharatviz_dir <- bharatviz_dir %||% getOption("nfhs5.bharatviz_dir")
   files <- c(state = "India_NFHS5_states_simplified.geojson", district = "India_NFHS5_districts_simplified.geojson")
   local <- !is.null(bharatviz_dir)
@@ -86,6 +93,8 @@
 #' @param bharatviz_dir Optional path to the root of a local bharatviz clone.
 #'   If `NULL`, the function uses `getOption("nfhs5.bharatviz_dir")`, then
 #'   downloads from `https://geo.bharatviz.org/`.
+#' @param data_dir Optional local directory containing `nfhs5_states.geojson`
+#'   or `nfhs5_districts.geojson` (legacy override).
 #'
 #' @return An `sf` data frame with one row for each geographic unit, a
 #'   geometry column, and the columns from `df`. Units that are not in `df`
@@ -107,12 +116,12 @@
 #'   theme_nfhs5_map()
 #' nfhs5_disconnect(con)
 nfhs5_attach_geometry <- function(df, level = c("state", "district"),
-                                  bharatviz_dir = NULL) {
+                                  bharatviz_dir = NULL, data_dir = NULL) {
   rlang::check_installed("sf", "to attach geometry.")
 
   level <- match.arg(level)
 
-  paths <- .nfhs5_geo_paths(bharatviz_dir)
+  paths <- .nfhs5_geo_paths(bharatviz_dir = bharatviz_dir, data_dir = data_dir)
 
   if (level == "state") {
     if (!"v024" %in% names(df)) {

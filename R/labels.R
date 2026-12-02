@@ -33,10 +33,10 @@
   attr(con, "nfhs5_labels") %||% DBI::dbExistsTable(con, "meta_variable_labels")
 }
 
-.LABELS_MISSING <- "labels.duckdb is not available. Run nfhs5_build() first."
+.LABELS_MISSING <- "labels.duckdb is not attached on this connection. Run nfhs5_build() to make it."
 
 .labels_require <- function(con, call = rlang::caller_env()) {
-  if (!.labels_available(con)) cli::cli_abort(.LABELS_MISSING, call = call)
+  .nfhs5_check_con(con, require_labels = TRUE, call = call)
 }
 
 .labels_query <- function(con, sql, params = list()) {
@@ -178,7 +178,7 @@ nfhs5_decode <- function(df, con, variable, table, suffix = "_label", overwrite 
   }
 
   lbl_vec <- nfhs5_val_labels(con, var_str, table = table, as_vector = TRUE)
-  df[[new_col]] <- lbl_vec[as.character(df[[var_str]])]
+  df[[new_col]] <- unname(lbl_vec[as.character(df[[var_str]])])
   df
 }
 

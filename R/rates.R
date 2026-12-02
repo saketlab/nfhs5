@@ -37,7 +37,11 @@
 nfhs5_fertility <- function(con, by = "national", months = 36) {
   groups <- .nfhs5_rate_groups(by)
   months <- .check_count(months, "months")
-  b3 <- paste(sprintf("b3_%02d", 1:20), collapse = ", ")
+  b3_cols <- sort(grep("^b3_[0-9]+$", .nfhs5_fields(con, "individual"), value = TRUE))
+  if (!length(b3_cols)) {
+    cli::cli_abort("No {.code b3_*} birth-date columns found in {.val individual}.")
+  }
+  b3 <- paste(b3_cols, collapse = ", ")
   # exposure: months of age a - months .. a - 1 in each 5-year group g
   sql <- sprintf(
     "

@@ -53,22 +53,30 @@
 #'   `invalid_table` (`preferred_table`, if it does not contain all the
 #'   requested variables).
 #' @noRd
-.resolve_result <- function(view = NULL, unresolved = character(0), ambiguous = character(0), invalid_table = NULL) {
-  list(view = view, unresolved = unresolved, ambiguous = ambiguous, invalid_table = invalid_table)
+.resolve_result <- function(status, view = NULL, unresolved = character(0),
+                            ambiguous = character(0), invalid_table = NULL) {
+  list(
+    status = status,
+    view = view,
+    unresolved = unresolved,
+    ambiguous = ambiguous,
+    invalid_table = invalid_table
+  )
 }
 
 
 .resolve_view <- function(con, variables, preferred_table = NULL) {
+  .nfhs5_check_con(con, require_labels = TRUE)
   if (length(variables) == 0) {
-    return(.resolve_result())
+    return(.resolve_result(status = "empty"))
   }
 
   vars_lower <- unique(tolower(variables))
   rows <- .labels_rows(con, "meta_variable_labels", vars_lower, select = "variable, table_name")
 
   unresolved <- setdiff(vars_lower, unique(rows$variable))
-  if (nrow(rows) == 0) {
-    return(.resolve_result(unresolved = vars_lower))
+  if (length(unresolved) > 0) {
+    return(.resolve_result(status = "unresolved", unresolved = unresolved))
   }
 
   registered_views <- nfhs5_views(con)
@@ -85,29 +93,29 @@
   if (!is.null(preferred_table)) {
     preferred_table <- .check_table_arg(preferred_table)
     if (covers_via_table(preferred_table) || covers_via_view(preferred_table)) {
-      return(.resolve_result(view = preferred_table, unresolved = unresolved))
+      return(.resolve_result(status = "resolved", view = preferred_table))
     }
-    return(.resolve_result(unresolved = unresolved, invalid_table = preferred_table))
+    return(.resolve_result(status = "invalid_table", invalid_table = preferred_table))
   }
 
   common <- Reduce(intersect, var_tables)
   if (length(common) == 1) {
-    return(.resolve_result(view = common[1], unresolved = unresolved))
+    return(.resolve_result(status = "resolved", view = common[1]))
   }
   if (length(common) > 1) {
-    return(.resolve_result(unresolved = unresolved, ambiguous = common))
+    return(.resolve_result(status = "ambiguous", ambiguous = common))
   }
 
   matches <- Filter(covers_via_view, NFHS5_VIEW_NAMES)
 
   if (length(matches) == 1) {
-    return(.resolve_result(view = matches[1], unresolved = unresolved))
+    return(.resolve_result(status = "resolved", view = matches[1]))
   }
   if (length(matches) > 1) {
-    return(.resolve_result(unresolved = unresolved, ambiguous = matches))
+    return(.resolve_result(status = "ambiguous", ambiguous = matches))
   }
 
-  .resolve_result(unresolved = unresolved)
+  .resolve_result(status = "no_covering_view")
 }
 
 
@@ -148,6 +156,7 @@ nfhs5_find <- function(con, keyword, table = NULL,
     cli::cli_abort("{.arg fuzzy} must be TRUE or FALSE.")
   }
 
+  .nfhs5_check_con(con)
   if (!.labels_available(con)) {
     cli::cli_warn(.LABELS_MISSING)
     empty <- tibble::tibble(
@@ -225,30 +234,26 @@ nfhs5_cross <- function(con, variables, extra_vars = c("caseid", "v024", "v025")
                         table = NULL) {
   resolved <- .resolve_view(con, variables, preferred_table = table)
 
-  if (length(resolved$unresolved) > 0) {
-    cli::cli_abort(c(
+  switch(resolved$status,
+    empty = cli::cli_abort("Supply at least one variable name in {.arg variables}."),
+    unresolved = cli::cli_abort(c(
       "x" = "Variable{?s} not found in labels.duckdb: {.val {resolved$unresolved}}",
       "i" = "Use {.fn nfhs5_find} to examine the spelling."
-    ))
-  }
-  if (!is.null(resolved$invalid_table)) {
-    cli::cli_abort(c(
+    )),
+    invalid_table = cli::cli_abort(c(
       "x" = "{.arg table} {.val {resolved$invalid_table}} is not available or does not contain all the requested variables: {.val {variables}}",
       "i" = "Data tables: {.val {nfhs5_tables(con)}}. Pre-joined views: {.val {nfhs5_views(con)}}."
-    ))
-  }
-  if (length(resolved$ambiguous) > 0) {
-    cli::cli_abort(c(
+    )),
+    ambiguous = cli::cli_abort(c(
       "x" = "More than one table or view contains the variables {.val {variables}}: {.val {resolved$ambiguous}}",
       "i" = "Give {.arg table} to select one."
-    ))
-  }
-  if (is.null(resolved$view)) {
-    cli::cli_abort(c(
+    )),
+    no_covering_view = cli::cli_abort(c(
       "x" = "Cannot find one view or table that contains all the variables: {.val {variables}}",
       "i" = "Use {.fn nfhs5_find} to find the tables that contain those variables."
-    ))
-  }
+    )),
+    resolved = NULL
+  )
 
   view_name <- resolved$view
   lazy <- .nfhs5_tbl(con, view_name)

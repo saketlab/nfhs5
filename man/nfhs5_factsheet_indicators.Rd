@@ -4,7 +4,14 @@
 \alias{nfhs5_factsheet_indicators}
 \title{NFHS-5 fact sheet indicators available in nfhs5_factsheet()}
 \usage{
-nfhs5_factsheet_indicators()
+nfhs5_factsheet_indicators(topic = NULL, search = NULL)
+}
+\arguments{
+\item{topic}{Optional topic name (case-insensitive) to filter by, for example
+\code{"Anaemia"} or \code{"Maternal care"}. Default \code{NULL} returns all topics.}
+
+\item{search}{Optional keyword (case-insensitive) to search in indicator
+\code{name}, \code{topic}, and \code{label}. Default \code{NULL} returns all indicators.}
 }
 \value{
 A tibble with \code{indicator} (fact sheet number), \code{name} (the short
@@ -26,6 +33,8 @@ and \code{\link[=nfhs5_child_mortality]{nfhs5_child_mortality()}}.
 }
 \examples{
 nfhs5_factsheet_indicators()
+nfhs5_factsheet_indicators(topic = "Anaemia")
+nfhs5_factsheet_indicators(search = "stunting")
 }
 \seealso{
 \code{\link[=nfhs5_factsheet]{nfhs5_factsheet()}}

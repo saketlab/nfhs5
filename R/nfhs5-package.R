@@ -43,5 +43,5 @@
 # Column names for NSE contexts (dplyr::select, dplyr::rename, and more)
 utils::globalVariables(c(
   "table_name", "variable", "variable_label", "topic",
-  "populated", "v024_label", "pct"
+  "populated", "v024_label", "pct", "n", "value"
 ))

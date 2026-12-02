@@ -1,8 +1,12 @@
 # Aggregate-only MCP tools. Each tool collects a summary, never respondent rows.
 
 
-# caseid identifies respondents. PSU and stratum codes are almost unique, and cell suppression cannot hide them.
-.NFHS5_MCP_BLOCKED_VARS <- c("caseid", .NFHS5_DESIGN_COLS)
+# PSU/stratum codes are near-unique; cell suppression cannot hide them
+.NFHS5_MCP_BLOCKED_VARS <- unique(c(
+  "caseid", "hhid", "mcaseid", "hvidx",
+  unlist(lapply(.NFHS5_DESIGN, `[`, c("weight", "psu", "strata", "sweight")), use.names = FALSE),
+  "d005", "sd005", "sdweight", "hv028", "shmweight"
+))
 
 
 .nfhs5_mcp_min_cell_n <- function() {
@@ -34,11 +38,20 @@
 }
 
 
-# All domains use the individual recode. Only the district has a parent column (the state).
-.NFHS5_MCP_DESIGN <- .NFHS5_DESIGN$individual
+.nfhs5_mcp_design <- function(domain) .nfhs5_domain_design(NFHS5_DOMAINS[[domain]])
 
-.nfhs5_mcp_parent <- function(group_var) {
-  if (identical(group_var, .NFHS5_MCP_DESIGN[["dist"]])) .NFHS5_MCP_DESIGN[["state"]]
+# the domain weight, or the recode weight when the view lacks it
+.nfhs5_mcp_weight <- function(lazy, domain) {
+  w <- .nfhs5_mcp_design(domain)[["weight"]]
+  if (w %in% colnames(lazy)) w else .NFHS5_DESIGN[[NFHS5_DOMAINS[[domain]]$design]][["weight"]]
+}
+
+.nfhs5_mcp_parent <- function(group_var, domain) {
+  if (is.null(group_var)) {
+    return(NULL)
+  }
+  d <- .nfhs5_mcp_design(domain)
+  if (!is.na(d[["dist"]]) && identical(group_var, d[["dist"]])) d[["state"]]
 }
 
 
@@ -48,14 +61,16 @@
   for (v in vars) .nfhs5_mcp_check_var(domain, v)
   if (!is.null(group_var)) .nfhs5_mcp_check_var(domain, group_var, group = TRUE)
 
+  d <- .nfhs5_mcp_design(domain)
   lazy <- nfhs5_domain(con, domain, decode = FALSE)
-  for (v in c(vars, if (weighted) .NFHS5_MCP_DESIGN[["weight"]])) lazy <- dplyr::filter(lazy, !is.na(.data[[v]]))
+  wt_col <- if (weighted) .nfhs5_mcp_weight(lazy, domain)
+  for (v in c(vars, wt_col)) lazy <- dplyr::filter(lazy, !is.na(.data[[v]]))
   # NULL, NA and "" all mean no state filter. Different clients send different values.
   if (length(state_code) == 1 && !is.na(state_code) && nzchar(state_code)) {
-    lazy <- dplyr::filter(lazy, .data[[.NFHS5_MCP_DESIGN[["state"]]]] == !!as.numeric(state_code))
+    lazy <- dplyr::filter(lazy, .data[[d[["state"]]]] == !!as.numeric(state_code))
   }
   if (!is.null(group_var)) {
-    lazy <- dplyr::group_by(lazy, dplyr::across(dplyr::all_of(c(.nfhs5_mcp_parent(group_var), group_var))))
+    lazy <- dplyr::group_by(lazy, dplyr::across(dplyr::all_of(c(.nfhs5_mcp_parent(group_var, domain), group_var))))
   }
   lazy
 }
@@ -63,7 +78,11 @@
 
 # n counts rows, n_people counts respondents. They are different only on one-to-many views.
 .nfhs5_mcp_summarise <- function(lazy, domain, ...) {
-  people <- if (NFHS5_DOMAINS[[domain]]$view == "individual") quote(dplyr::n()) else quote(dplyr::n_distinct(.data$caseid))
+  spec <- NFHS5_DOMAINS[[domain]]
+  id_col <- .NFHS5_ID_COLS[[spec$design]]
+  # a recode view has one row per respondent
+  one_to_one <- spec$view == spec$design
+  people <- if (one_to_one) quote(dplyr::n()) else rlang::expr(dplyr::n_distinct(.data[[!!id_col]]))
   dplyr::summarise(lazy, n = dplyr::n(), n_people = !!people, ..., .groups = "drop")
 }
 
@@ -71,11 +90,12 @@
 # All aggregates go through this function, thus suppression always applies.
 # The total without groups can recover a lone suppressed row. Thus, also suppress the next smallest row.
 # With a parent column, do this in each parent: the state total can recover the one hidden district of a state.
-.nfhs5_mcp_finish <- function(agg, stat_cols, group_var = NULL, extra_small = NULL) {
+.nfhs5_mcp_finish <- function(agg, stat_cols, group_var = NULL, extra_small = NULL, domain = NULL) {
   df <- dplyr::collect(agg)
   min_n <- .nfhs5_mcp_min_cell_n()
-  small <- df$n < min_n | df$n_people < min_n
-  if (!is.null(extra_small)) small <- small | extra_small(df)
+  primary <- df$n < min_n | df$n_people < min_n
+  if (!is.null(extra_small)) primary <- primary | extra_small(df)
+  small <- primary
 
   suppress_lone <- function(idx) {
     if (sum(small[idx]) == 1L && length(idx) > 1L) {
@@ -84,12 +104,15 @@
     }
   }
 
-  parent_col <- .nfhs5_mcp_parent(group_var)
+  parent_col <- .nfhs5_mcp_parent(group_var, domain)
   if (!is.null(parent_col)) {
     for (val in unique(df[[parent_col]])) suppress_lone(which(df[[parent_col]] == val))
   } else {
     suppress_lone(seq_len(nrow(df)))
   }
+
+  secondary <- small & !primary
+  cell_state <- ifelse(primary, "primary_suppressed", ifelse(secondary, "secondary_suppressed", "released"))
 
   df$n_people <- NULL
   df$note <- ""
@@ -101,6 +124,14 @@
     )
     df$n[small] <- NA_integer_
   }
+  attr(df, "mcp_suppression") <- list(
+    min_cell_n = as.integer(min_n),
+    n_total = nrow(df),
+    n_released = sum(cell_state == "released"),
+    n_primary_suppressed = sum(primary),
+    n_secondary_suppressed = sum(secondary),
+    cell_state = cell_state
+  )
   df
 }
 
@@ -206,7 +237,7 @@ nfhs5_mcp_list_states <- function() {
 #' nfhs5_disconnect(con)
 nfhs5_mcp_summary_stats <- function(con, domain, outcome_var, group_var = NULL, state_code = NULL) {
   lazy <- .nfhs5_mcp_query(con, domain, outcome_var, group_var, state_code, weighted = TRUE)
-  wt <- .NFHS5_MCP_DESIGN[["weight"]]
+  wt <- .nfhs5_mcp_weight(lazy, domain)
   agg <- .nfhs5_mcp_summarise(
     lazy, domain,
     mean_unweighted = mean(.data[[outcome_var]], na.rm = TRUE),
@@ -214,7 +245,7 @@ nfhs5_mcp_summary_stats <- function(con, domain, outcome_var, group_var = NULL, 
   )
   # Here n is the number of respondents. Thus, a one-to-many view cannot make it larger
   agg <- dplyr::mutate(agg, n = .data$n_people)
-  .nfhs5_mcp_finish(agg, c("mean_unweighted", "mean_weighted"), group_var)
+  .nfhs5_mcp_finish(agg, c("mean_unweighted", "mean_weighted"), group_var, domain = domain)
 }
 
 
@@ -258,7 +289,7 @@ nfhs5_mcp_proportion <- function(con, domain, var, op = c("eq", "lt", "lte", "gt
                                  value, group_var = NULL, state_code = NULL) {
   op <- match.arg(op)
   lazy <- .nfhs5_mcp_query(con, domain, var, group_var, state_code, weighted = TRUE)
-  wt <- .NFHS5_MCP_DESIGN[["weight"]]
+  wt <- .nfhs5_mcp_weight(lazy, domain)
   if (op == "eq" && !var %in% .nfhs5_mcp_domain_vars(domain, "decode_vars")) {
     cli::cli_abort(c(
       "x" = "{.code op = \"eq\"} is not permitted on {.val {var}}: it is not a coded/categorical variable.",
@@ -287,7 +318,7 @@ nfhs5_mcp_proportion <- function(con, domain, var, op = c("eq", "lt", "lte", "gt
     pct_weighted = sum(.data$.match * .data[[wt]], na.rm = TRUE) / sum(.data[[wt]], na.rm = TRUE) * 100
   )
   rare_side <- function(df) pmin(df$n_match, df$n - df$n_match) < .nfhs5_mcp_min_cell_n()
-  result <- .nfhs5_mcp_finish(agg, c("pct_unweighted", "pct_weighted"), group_var, rare_side)
+  result <- .nfhs5_mcp_finish(agg, c("pct_unweighted", "pct_weighted"), group_var, rare_side, domain = domain)
   result$n_match <- NULL # only for suppression
   result
 }
@@ -315,19 +346,20 @@ nfhs5_mcp_proportion <- function(con, domain, var, op = c("eq", "lt", "lte", "gt
 nfhs5_mcp_correlation <- function(con, domain, var_x, var_y, state_code = NULL) {
   lazy <- .nfhs5_mcp_query(con, domain, c(var_x, var_y), state_code = state_code)
   agg <- .nfhs5_mcp_summarise(lazy, domain, r = stats::cor(.data[[var_x]], .data[[var_y]]))
-  .nfhs5_mcp_finish(agg, "r")
+  .nfhs5_mcp_finish(agg, "r", domain = domain)
 }
 
 
 #' Start the NFHS-5 MCP summary-statistics server
 #'
-#' The server has only six MCP tools: [nfhs5_mcp_list_domains()],
-#' [nfhs5_mcp_list_variables()], [nfhs5_mcp_list_states()],
-#' [nfhs5_mcp_summary_stats()], [nfhs5_mcp_proportion()], and
-#' [nfhs5_mcp_correlation()]. All of them are aggregate-only, with cell-size
-#' suppression (refer to `?nfhs5_mcp_summary_stats`). `session_tools` is
-#' always off, thus the server never gives the built-in `mcptools` tools that
-#' run arbitrary R code in a live session.
+#' The server exposes read-only, aggregate-only MCP tools with cell-size
+#' suppression (refer to `?nfhs5_mcp_summary_stats`): `get_state` (server
+#' readiness and suppression settings via [nfhs5_state()]),
+#' [nfhs5_mcp_list_domains()], [nfhs5_mcp_list_variables()],
+#' [nfhs5_mcp_list_states()], [nfhs5_mcp_summary_stats()],
+#' [nfhs5_mcp_proportion()], and [nfhs5_mcp_correlation()]. `session_tools` is
+#' always off, thus the built-in `mcptools` tools that run R code are not
+#' available.
 #'
 #' `type = "stdio"` (the default) is for a client that starts this process.
 #' Add this to `claude_desktop_config.json` / `claude mcp add`:

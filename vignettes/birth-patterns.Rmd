@@ -15,30 +15,15 @@ Each woman that NFHS-5 interviewed gave a full birth history: the order, sex and
 ``` r
 library(nfhs5)
 library(dplyr)
-#> 
-#> Attaching package: 'dplyr'
-#> The following object is masked from 'package:nfhs4':
-#> 
-#>     sql
-#> The following object is masked from 'package:nfhs3':
-#> 
-#>     sql
-#> The following object is masked from 'package:nfhs5':
-#> 
-#>     sql
-#> The following objects are masked from 'package:stats':
-#> 
-#>     filter, lag
-#> The following objects are masked from 'package:base':
-#> 
-#>     intersect, setdiff, setequal, union
 library(ggplot2)
 
 con <- nfhs5_connect("~/data/nfhs5")
-#> Note: method with signature 'DBIConnection#Id' chosen for function 'dbExistsTable',
-#>  target signature 'duckdb_connection#Id'.
-#>  "duckdb_connection#ANY" would also be valid
-#> ✔ Connected. 8 table(s): births, children, couples, fieldworker, household_member, household, individual, men
+#> duckdb is storing downloaded extensions and secrets under ~/.duckdb:
+#> ℹ /Users/mcclintock/.duckdb
+#> This persists across sessions and is shared with the DuckDB CLI and other clients.
+#> ℹ Run duckdb(shared_home = FALSE) to use a temporary directory instead.
+#> ℹ See ?duckdb_storage for details and alternatives.
+#> ✔ Connected. 7 table(s): births, children, couples, household_member, household, individual, men
 ```
 
 ## Find the variables
@@ -48,9 +33,11 @@ con <- nfhs5_connect("~/data/nfhs5")
 
 ``` r
 nfhs5_domains()
-#> [1] "nutrition"           "anemia"              "reproductive_health"
-#> [4] "education"           "wealth"              "marriage"           
-#> [7] "births"
+#>  [1] "nutrition"           "anemia"              "reproductive_health"
+#>  [4] "education"           "wealth"              "marriage"           
+#>  [7] "births"              "household"           "maternal_health"    
+#> [10] "child_health"        "empowerment"         "domestic_violence"  
+#> [13] "ncd"                 "men"
 ```
 
 

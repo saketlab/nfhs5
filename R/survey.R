@@ -9,8 +9,11 @@
 #'   it, such as `mother_child`.
 #' * `mv005`/`mv021`/`mv022` for the men's recode.
 #' * `hv005`/`hv021`/`hv022` for the household and household member recodes.
+#' * `weight`/`psu_pooled`/`strata_pooled` for pooled multi-round data of
+#'   class `"nfhs_pooled"` from `bharatversh::bharatversh_nfhs_pool()`. These
+#'   weights are already divided by 1e6.
 #'
-#' All [nfhs5_domain()] results include the individual recode columns.
+#' All [nfhs5_domain()] results include the design columns for their recode.
 #'
 #' ## Design variables
 #'
@@ -30,9 +33,10 @@
 #' not select a value, [nfhs5_svyby()] applies `"adjust"` for its own call.
 #'
 #' @param df A collected data frame with `v005`/`v021`/`v022` (individual
-#'   recode), `mv005`/`mv021`/`mv022` (men's recode) or `hv005`/`hv021`/`hv022`
-#'   (household / household member recode). Usually the result of
-#'   [nfhs5_domain()] or [nfhs5_table()], then [dplyr::collect()].
+#'   recode), `mv005`/`mv021`/`mv022` (men's recode), `hv005`/`hv021`/`hv022`
+#'   (household / household member recode), or pooled columns from
+#'   `bharatversh::bharatversh_nfhs_pool()`. Usually the result of [nfhs5_domain()] or [nfhs5_table()],
+#'   then [dplyr::collect()].
 #' @param weight Optional weight column to use instead of the national weight
 #'   of the recode. Examples: `"d005"` for the domestic violence module,
 #'   `"sweight"` for state-level estimates, `"hv028"` for the men's subsample
@@ -63,13 +67,26 @@
 nfhs5_svydesign <- function(df, weight = NULL) {
   rlang::check_installed("survey", reason = "for survey-weighted analysis")
 
-  sets <- lapply(.NFHS5_DESIGN, `[`, c("weight", "psu", "strata"))
+  if (inherits(df, "tbl_lazy")) {
+    cli::cli_abort(c(
+      "x" = "{.arg df} is a lazy DuckDB table, not an in-memory data frame.",
+      "i" = "Call {.fn dplyr::collect} before {.fn nfhs5_svydesign}, for example: {.code df |> dplyr::collect() |> nfhs5_svydesign()}."
+    ))
+  }
+
+  pooled <- inherits(df, "nfhs_pooled")
+  sets <- if (pooled) {
+    list(pooled = c(weight = "weight", psu = "psu_pooled", strata = "strata_pooled"))
+  } else {
+    lapply(.NFHS5_DESIGN, `[`, c("weight", "psu", "strata"))
+  }
   found <- Filter(function(s) all(s %in% names(df)), sets)
   if (!length(found)) {
     cli::cli_abort(c(
       "x" = "{.arg df} has no complete set of design columns.",
       "i" = "Individual: {.val {sets$individual}}. Men: {.val {sets$men}}. Household: {.val {sets$household}}.",
-      "i" = "All {.fn nfhs5_domain} results include the individual recode columns."
+      "i" = "Pooled data from {.fn bharatversh::bharatversh_nfhs_pool} uses {.val {c('weight', 'psu_pooled', 'strata_pooled')}}.",
+      "i" = "All {.fn nfhs5_domain} results include the design columns for their recode."
     ))
   }
 
@@ -79,13 +96,47 @@ nfhs5_svydesign <- function(df, weight = NULL) {
     ), .frequency = "once", .frequency_id = "nfhs5_lonely_psu")
   }
 
+  design_name <- names(found)[[1]]
+  if (length(found) > 1L) {
+    cli::cli_inform(c(
+      "i" = "Multiple recode design sets found ({.val {names(found)}}); using {.val {design_name}} ({.val {found[[1]][['weight']]}}/{.val {found[[1]][['psu']]}}/{.val {found[[1]][['strata']]}}).",
+      "i" = "Pass {.arg weight} or drop unused design columns to override."
+    ), .frequency = "once", .frequency_id = "nfhs5_multi_design")
+  }
   cols <- found[[1]]
-  w <- weight %||% cols[[1]]
+  w <- weight %||% cols[["weight"]]
   if (!w %in% names(df)) cli::cli_abort("Weight column {.val {w}} is not in {.arg df}.")
-  survey::svydesign(
-    ids = stats::reformulate(cols[[2]]), strata = stats::reformulate(cols[[3]]),
-    weights = stats::reformulate(sprintf("I(%s / %.0f)", w, .NFHS5_WT_SCALE)), data = df, nest = TRUE
+  psu_col <- cols[["psu"]]
+  str_col <- cols[["strata"]]
+
+  bad_w <- is.na(df[[w]])
+  bad_psu <- is.na(df[[psu_col]])
+  bad_str <- is.na(df[[str_col]])
+  if (any(bad_w | bad_psu | bad_str)) {
+    bad_cols <- c(if (any(bad_w)) w, if (any(bad_psu)) psu_col, if (any(bad_str)) str_col)
+    n_bad <- sum(bad_w | bad_psu | bad_str)
+    cli::cli_abort(c(
+      "x" = "{n_bad} row{?s} {?has/have} {.val NA} in survey design column{?s}: {.val {bad_cols}}.",
+      "i" = "Remove rows with missing design values before calling {.fn nfhs5_svydesign}, for example: {.code dplyr::filter(df, !is.na({w}), !is.na({psu_col}), !is.na({str_col}))}."
+    ))
+  }
+
+  # pooled weights are already divided by 1e6
+  wt_scale <- if (pooled) 1 else .NFHS5_WT_SCALE
+  wt_formula <- stats::reformulate(sprintf("I(%s / %.0f)", w, wt_scale))
+  des <- survey::svydesign(
+    ids = stats::reformulate(psu_col), strata = stats::reformulate(str_col),
+    weights = wt_formula, data = df, nest = TRUE
   )
+  attr(des, "nfhs_design_state") <- list(
+    recode = design_name,
+    weight = w,
+    weight_scale = wt_scale,
+    psu = psu_col,
+    strata = str_col,
+    lonely_psu_option = getOption("survey.lonely.psu", "fail")
+  )
+  des
 }
 
 
@@ -170,7 +221,8 @@ nfhs5_svyby <- function(design, formula, by, scale = 100) {
 #' @param ... Named expressions, for example `stunted = hc70 < -200`.
 #' @param by Optional character vector of group columns, for example `"v024"`.
 #' @param wt Weight column (bare name or string). The default is the first
-#'   weight column (`v005`, `mv005`, `hv005`) that is in `df`.
+#'   weight column (`v005`, `mv005`, `hv005`, or `weight` for pooled data)
+#'   that is in `df`.
 #' @param scale Multiplier for the means. Use `100` for percentages.
 #' @return Tibble with the `by` columns, one column for each expression, and
 #'   `n`, the number of rows with a weight.
@@ -184,7 +236,8 @@ nfhs5_weighted_mean <- function(df, ..., by = NULL, wt = NULL, scale = 1) {
   if (!length(xs)) cli::cli_abort("Give one or more expressions in {.arg ...}.")
   wt <- rlang::enquo(wt)
   w <- if (rlang::quo_is_null(wt)) {
-    found <- intersect(vapply(.NFHS5_DESIGN, `[[`, character(1), "weight"), colnames(df))
+    candidates <- if (inherits(df, "nfhs_pooled")) "weight" else vapply(.NFHS5_DESIGN, `[[`, character(1), "weight")
+    found <- intersect(candidates, colnames(df))
     if (!length(found)) cli::cli_abort("{.arg df} has no weight column. Use {.arg wt}.")
     found[[1]]
   } else {

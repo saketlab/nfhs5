@@ -14,7 +14,8 @@
 ^cran-comments\.md$
 ^.*\.tar\.gz$
 ^.*\.Rcheck$
-^inst/scripts$
+^inst/scripts/build_nfhs5\.R$
+^inst/scripts/registration_by_state\.R$
 ^vignettes/.*\.html$
 ^vignettes/.*\.Rmd\.orig$
 ^vignettes/prebuild\.R$

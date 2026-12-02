@@ -39,6 +39,17 @@ package source downloads all three:
 Rscript data-raw/download_factsheets.R ~/data/nfhs5-factsheets
 ```
 
+To download the official NFHS-5 India National Fact Sheet PDF (DHS publication
+OF43) directly without a DHS login, run the bundled script or helper function:
+
+```sh
+Rscript inst/scripts/download_factsheet.R data-raw/factsheet
+```
+
+``` r
+nfhs5_download_factsheet("~/docs/nfhs5")
+```
+
 
 ``` r
 ref_dir <- "~/data/nfhs5-factsheets"

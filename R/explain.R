@@ -80,8 +80,10 @@ nfhs5_explain <- function(indicator, con = NULL) {
 
 # replace derived subexpressions with their names
 .nfhs5_subst <- function(e, derived) {
-  for (nm in names(derived)) if (identical(e, derived[[nm]])) {
-    return(as.name(nm))
+  for (nm in names(derived)) {
+    if (identical(e, derived[[nm]])) {
+      return(as.name(nm))
+    }
   }
   if (is.call(e)) e[-1] <- lapply(as.list(e)[-1], .nfhs5_subst, derived = derived)
   e

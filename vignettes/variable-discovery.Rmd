@@ -20,10 +20,41 @@ variables from different tables.
 ``` r
 library(nfhs5)
 library(dplyr)
+#> 
+#> Attaching package: 'dplyr'
+#> The following object is masked from 'package:nfhs4':
+#> 
+#>     sql
+#> The following object is masked from 'package:nfhs3':
+#> 
+#>     sql
+#> The following object is masked from 'package:nfhs2':
+#> 
+#>     sql
+#> The following object is masked from 'package:nfhs1':
+#> 
+#>     sql
+#> The following object is masked from 'package:nfhs5':
+#> 
+#>     sql
+#> The following objects are masked from 'package:stats':
+#> 
+#>     filter, lag
+#> The following objects are masked from 'package:base':
+#> 
+#>     intersect, setdiff, setequal, union
 library(ggplot2)
 
 con <- nfhs5_connect("~/data/nfhs5")
-#> ✔ Connected. 8 table(s): births, children, couples, fieldworker, household_member, household, individual, men
+#> duckdb is storing downloaded extensions and secrets under ~/.duckdb:
+#> ℹ /Users/mcclintock/.duckdb
+#> This persists across sessions and is shared with the DuckDB CLI and other clients.
+#> ℹ Run duckdb(shared_home = FALSE) to use a temporary directory instead.
+#> ℹ See ?duckdb_storage for details and alternatives.
+#> Note: method with signature 'DBIConnection#Id' chosen for function 'dbExistsTable',
+#>  target signature 'duckdb_connection#Id'.
+#>  "duckdb_connection#ANY" would also be valid
+#> ✔ Connected. 7 table(s): births, children, couples, household_member, household, individual, men
 ```
 
 ## Keyword search
@@ -57,7 +88,7 @@ nfhs5_find(con, "anemia")
 
 ``` r
 nfhs5_find(con, "anemea", fuzzy = TRUE)
-#> # A tibble: 68 × 5
+#> # A tibble: 67 × 5
 #>    variable table     variable_label similarity join_hint               
 #>    <chr>    <chr>     <chr>               <dbl> <chr>                   
 #>  1 hw57     births    anemia level        0.867 mother_birth            
@@ -70,7 +101,7 @@ nfhs5_find(con, "anemea", fuzzy = TRUE)
 #>  8 ha57_03  household anemia level        0.867 hh_individual, hh_member
 #>  9 ha57_04  household anemia level        0.867 hh_individual, hh_member
 #> 10 ha57_05  household anemia level        0.867 hh_individual, hh_member
-#> # ℹ 58 more rows
+#> # ℹ 57 more rows
 nfhs5_find(con, "consnt", fuzzy = TRUE)
 #> # A tibble: 119 × 5
 #>    variable table     variable_label               similarity join_hint         
@@ -148,22 +179,25 @@ section. The section comes from the DHS variable numbers.
 ``` r
 manifest <- nfhs5_var_manifest(con, table = "individual")
 dplyr::count(manifest, topic, sort = TRUE)
-#> # A tibble: 13 × 2
-#>    topic                         n
-#>    <chr>                     <int>
-#>  1 Maternal and child health  1765
-#>  2 State-specific module      1270
-#>  3 Reproductive history        422
-#>  4 Other                       354
-#>  5 Child anthropometry         174
-#>  6 Contraception               142
-#>  7 Malaria                     133
-#>  8 Other health issues         120
-#>  9 Respondent background        47
-#> 10 Sexual activity              44
-#> 11 Survey administration        39
-#> 12 Marriage and cohabitation    22
-#> 13 Fertility preferences        21
+#> # A tibble: 16 × 2
+#>    topic                                        n
+#>    <chr>                                    <int>
+#>  1 Maternal and child health                 1771
+#>  2 Survey-specific module                    1271
+#>  3 Reproductive history                       462
+#>  4 Child anthropometry                        174
+#>  5 Other                                      173
+#>  6 Malaria                                    133
+#>  7 HIV/AIDS and STIs                          130
+#>  8 Survey administration                      109
+#>  9 Domestic violence                           93
+#> 10 Contraception                               86
+#> 11 Respondent background                       47
+#> 12 Husband's background and women's work       29
+#> 13 Biomarkers and non-communicable diseases    28
+#> 14 Marriage and sexual activity                22
+#> 15 Fertility preferences                       21
+#> 16 Contraceptive calendar                       4
 ```
 
 

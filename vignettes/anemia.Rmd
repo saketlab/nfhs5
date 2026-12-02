@@ -24,6 +24,12 @@ library(dplyr)
 #> The following object is masked from 'package:nfhs3':
 #> 
 #>     sql
+#> The following object is masked from 'package:nfhs2':
+#> 
+#>     sql
+#> The following object is masked from 'package:nfhs1':
+#> 
+#>     sql
 #> The following object is masked from 'package:nfhs5':
 #> 
 #>     sql
@@ -45,7 +51,12 @@ library(survey)
 #>     dotchart
 
 con <- nfhs5_connect("~/data/nfhs5")
-#> ✔ Connected. 8 table(s): births, children, couples, fieldworker, household_member, household, individual, men
+#> duckdb is storing downloaded extensions and secrets under ~/.duckdb:
+#> ℹ /Users/mcclintock/.duckdb
+#> This persists across sessions and is shared with the DuckDB CLI and other clients.
+#> ℹ Run duckdb(shared_home = FALSE) to use a temporary directory instead.
+#> ℹ See ?duckdb_storage for details and alternatives.
+#> ✔ Connected. 7 table(s): births, children, couples, household_member, household, individual, men
 ```
 
 ## Find the variables
@@ -242,28 +253,27 @@ nfhs5_find(con, "wealth index")
 #> # ℹ 74 more rows
 nfhs5_find(con, "type of place")
 #> ℹ 6 variables not shown: DHS recode slots not fielded in India. Add `include_empty = TRUE` to `nfhs5_find()` to show them.
-#> # A tibble: 19 × 4
-#>    variable table            variable_label                         join_hint   
-#>    <chr>    <chr>            <chr>                                  <chr>       
-#>  1 v025     births           type of place of residence             mother_birth
-#>  2 v102     births           type of place of residence             mother_birth
-#>  3 v140     births           de jure type of place of residence     mother_birth
-#>  4 v025     children         type of place of residence             mother_child
-#>  5 v102     children         type of place of residence             mother_child
-#>  6 v140     children         de jure type of place of residence     mother_child
-#>  7 mv025    couples          type of place of residence             mother_coup…
-#>  8 mv102    couples          type of place of residence             mother_coup…
-#>  9 v025     couples          type of place of residence             mother_coup…
-#> 10 v102     couples          type of place of residence             mother_coup…
-#> 11 v140     couples          de jure type of place of residence     mother_coup…
-#> 12 fw103    fieldworker      fieldworker type of place of residence fieldworker 
-#> 13 hv025    household        type of place of residence             hh_individu…
-#> 14 hv025    household_member type of place of residence             hh_member   
-#> 15 v025     individual       type of place of residence             mother_chil…
-#> 16 v102     individual       type of place of residence             mother_chil…
-#> 17 v140     individual       de jure type of place of residence     mother_chil…
-#> 18 mv025    men              type of place of residence             men         
-#> 19 mv102    men              type of place of residence             men
+#> # A tibble: 18 × 4
+#>    variable table            variable_label                     join_hint       
+#>    <chr>    <chr>            <chr>                              <chr>           
+#>  1 v025     births           type of place of residence         mother_birth    
+#>  2 v102     births           type of place of residence         mother_birth    
+#>  3 v140     births           de jure type of place of residence mother_birth    
+#>  4 v025     children         type of place of residence         mother_child    
+#>  5 v102     children         type of place of residence         mother_child    
+#>  6 v140     children         de jure type of place of residence mother_child    
+#>  7 mv025    couples          type of place of residence         mother_couple   
+#>  8 mv102    couples          type of place of residence         mother_couple   
+#>  9 v025     couples          type of place of residence         mother_couple   
+#> 10 v102     couples          type of place of residence         mother_couple   
+#> 11 v140     couples          de jure type of place of residence mother_couple   
+#> 12 hv025    household        type of place of residence         hh_individual, …
+#> 13 hv025    household_member type of place of residence         hh_member       
+#> 14 v025     individual       type of place of residence         mother_child, m…
+#> 15 v102     individual       type of place of residence         mother_child, m…
+#> 16 v140     individual       de jure type of place of residence mother_child, m…
+#> 17 mv025    men              type of place of residence         men             
+#> 18 mv102    men              type of place of residence         men
 ```
 
 `v190` is the wealth quintile (1 = poorest, 5 = richest). `v025` is

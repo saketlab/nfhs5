@@ -4,7 +4,12 @@
 \alias{nfhs5_attach_geometry}
 \title{Attach NFHS-5 geometry to a summarized data frame}
 \usage{
-nfhs5_attach_geometry(df, level = c("state", "district"), bharatviz_dir = NULL)
+nfhs5_attach_geometry(
+  df,
+  level = c("state", "district"),
+  bharatviz_dir = NULL,
+  data_dir = NULL
+)
 }
 \arguments{
 \item{df}{Data frame with a \code{v024} column (state) or \code{sdist} column
@@ -16,6 +21,9 @@ nfhs5_attach_geometry(df, level = c("state", "district"), bharatviz_dir = NULL)
 \item{bharatviz_dir}{Optional path to the root of a local bharatviz clone.
 If \code{NULL}, the function uses \code{getOption("nfhs5.bharatviz_dir")}, then
 downloads from \verb{https://geo.bharatviz.org/}.}
+
+\item{data_dir}{Optional local directory containing \code{nfhs5_states.geojson}
+or \code{nfhs5_districts.geojson} (legacy override).}
 }
 \value{
 An \code{sf} data frame with one row for each geographic unit, a

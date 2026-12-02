@@ -7,7 +7,7 @@
 nfhs5_codebook(
   con,
   table = NULL,
-  browse = interactive(),
+  browse = .nfhs5_can_prompt(interactive_only = TRUE),
   include_empty = FALSE
 )
 }

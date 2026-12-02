@@ -17,3 +17,14 @@ test_that("nfhs5_domain validates its scalar arguments", {
   expect_error(nfhs5_domain(con, c("nutrition", "anemia")), "domain")
   expect_error(nfhs5_domain(con, "not_a_real_domain"), "Unknown domain")
 })
+
+test_that("nfhs5_domain_info describes all domains", {
+  info <- nfhs5_domain_info()
+  expect_s3_class(info, "tbl_df")
+  expect_equal(info$domain, nfhs5_domains())
+  expect_true(all(info$recode %in% names(.NFHS5_DESIGN)))
+  expect_true(all(c("household", "maternal_health", "child_health", "empowerment", "domestic_violence", "ncd", "men") %in% info$domain))
+  expect_equal(info$recode[info$domain == "household"], "household")
+  expect_equal(info$recode[info$domain == "men"], "men")
+  expect_equal(info$weight[info$domain == "domestic_violence"], "d005")
+})

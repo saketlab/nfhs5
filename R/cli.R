@@ -9,8 +9,9 @@
 #' Thus, you must do this step one time. If you install the package in a
 #' different R library, do this step again.
 #'
-#' The tool has these commands: `download`, `build`, `setup` and `status`.
-#' For the full list of commands and options, type `nfhs5 help`.
+#' The tool has these commands: `download`, `build`, `setup`, `status` and
+#' `questionnaires`. For the full list of commands and options, type
+#' `nfhs5 help`.
 #'
 #' @param dir Directory for the launcher, for example `"~/.local/bin"`.
 #'   The function makes the directory if it does not exist.
