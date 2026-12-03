@@ -32,8 +32,8 @@ The tool has these commands: \code{download}, \code{build}, \code{setup}, \code{
 \verb{nfhs5 help}.
 }
 \examples{
-\dontrun{
-nfhs5_install_cli("~/.local/bin")
+\donttest{
+nfhs5_install_cli(tempdir())
 }
 }
 \seealso{

@@ -17,7 +17,7 @@ if (requireNamespace("arrow", quietly = TRUE)) arrow::set_cpu_count(1)
 }
 
 
-# v000-v006 are the dummy ID columns for the EXCLUDE clause in NFHS5_JOINS (R/joins.R)
+# dummy v000-v006 for the EXCLUDE clause in NFHS5_JOINS
 .nfhs5_dummy_id_cols <- function(n) {
   tibble::tibble(
     v000 = "IA7", v001 = 1L, v002 = 1L, v003 = 1L, v004 = 1L, v006 = 1L
@@ -25,10 +25,8 @@ if (requireNamespace("arrow", quietly = TRUE)) arrow::set_cpu_count(1)
 }
 
 
-# For tests that need a minimal manual connection, not the full synthetic fixture that follows
-#
-# A wrapper (for example .codebook_test_con()) must give its own parent.frame() as .local_envir.
-# If not, the cleanup occurs at the end of the wrapper call, not the test_that() block
+# minimal hand-written connection
+# a wrapper must pass its own parent.frame() as .local_envir, or cleanup runs when the wrapper returns
 .nfhs5_bare_con <- function(select_sql, var_labels = NULL, val_labels = NULL,
                             .local_envir = parent.frame()) {
   dir <- withr::local_tempdir(.local_envir = .local_envir)
@@ -53,12 +51,21 @@ if (requireNamespace("arrow", quietly = TRUE)) arrow::set_cpu_count(1)
 }
 
 
-# For integration tests that need real Parquet and labels.duckdb, not manual SQL fixtures
-.nfhs5_test_fixture <- function() {
-  .skip_build_deps()
+# built once per run; tests only read it
+.fixture_cache <- new.env(parent = emptyenv())
 
-  root <- withr::local_tempdir(.local_envir = parent.frame())
-  out <- withr::local_tempdir(.local_envir = parent.frame())
+# real Parquet and labels.duckdb from synthetic DTA files
+.nfhs5_test_fixture <- function(.local_envir = parent.frame()) {
+  .skip_build_deps()
+  if (is.null(.fixture_cache$out)) .fixture_cache$out <- .nfhs5_build_fixture()
+  con <- suppressMessages(nfhs5_connect(.fixture_cache$out))
+  withr::defer(nfhs5_disconnect(con), envir = .local_envir)
+  con
+}
+
+.nfhs5_build_fixture <- function() {
+  root <- withr::local_tempdir()
+  out <- withr::local_tempdir(.local_envir = teardown_env())
   dir.create(file.path(root, "Individual"), recursive = TRUE)
   dir.create(file.path(root, "Births"), recursive = TRUE)
   dir.create(file.path(root, "Children"), recursive = TRUE)
@@ -111,7 +118,5 @@ if (requireNamespace("arrow", quietly = TRUE)) arrow::set_cpu_count(1)
   haven::write_dta(children, file.path(root, "Children", "IAKR7EFL.DTA"))
 
   suppressMessages(nfhs5_build(root, out, tables = c("individual", "births", "children")))
-  con <- suppressMessages(nfhs5_connect(out))
-  withr::defer(nfhs5_disconnect(con), envir = parent.frame())
-  con
+  out
 }

@@ -26,9 +26,8 @@ report, fact sheet, or DHS recode manual) into \code{dest}. These documents are
 publicly available from the DHS Program without a login.
 }
 \examples{
-\dontrun{
-nfhs5_download_questionnaires("~/docs/nfhs5")
-nfhs5_download_questionnaires("~/docs/nfhs5", forms = c("questionnaires_vol2", "factsheet"))
+\donttest{
+nfhs5_download_questionnaires(tempdir(), forms = "factsheet")
 }
 }
 \seealso{

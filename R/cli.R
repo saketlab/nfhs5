@@ -20,8 +20,8 @@
 #' @return The path of the launcher, invisibly.
 #' @seealso [nfhs5_download()], [nfhs5_build()]
 #' @examples
-#' \dontrun{
-#' nfhs5_install_cli("~/.local/bin")
+#' \donttest{
+#' nfhs5_install_cli(tempdir())
 #' }
 #' @export
 nfhs5_install_cli <- function(dir, overwrite = FALSE) {

@@ -51,7 +51,7 @@
   structure(defs[as.character(ids)], derived = attr(defs, "derived"))
 }
 
-# simple descriptions of frequent conventions. identical() finds the match.
+# plain wording for common definitions, matched with identical()
 .NFHS5_FS_TERMS <- list(
   list(quote(hv103 == 1), "slept in the household last night (de facto population)"),
   list(quote(hv102 == 1), "usual resident of the household (de jure population)"),

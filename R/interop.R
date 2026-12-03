@@ -1,5 +1,4 @@
-# Per-round contract for the cross-round functions in bharatversh.
-# bharatversh pools these rows, so every nfhsX_harmonize() returns the same columns.
+# bharatversh pools these rows; every nfhsX_harmonize() returns the same columns
 
 
 .NFHS5_HARMONIZE <- list(

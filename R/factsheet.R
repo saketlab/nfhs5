@@ -1,4 +1,4 @@
-# w is the weight for India. ws is the weight for states and districts. d005 and sdweight differ in more than scale.
+# w weights India, ws states and districts; d005 and sdweight differ in more than scale
 .nfhs5_fs_recode <- function(design, table, file, ...) {
   d <- .NFHS5_DESIGN[[design]]
   r <- c(
@@ -22,11 +22,11 @@
   ),
   mr = .nfhs5_fs_recode("men", "men", "men's interviews"),
   kr = .nfhs5_fs_recode("individual", "children", "births in the last 5 years"),
-  # each measured man with a link to his interview, for the men's weights. .nfhs5_fs_source() makes this table.
+  # measured men linked to their interview; made by .nfhs5_fs_source()
   menb = .nfhs5_fs_recode("household", "men_measured", "men measured in the household, linked to their interview",
     w = "mv005", ws = "smweight"
   ),
-  # one row for each reported death. .nfhs5_fs_source() makes this table.
+  # one row per reported death; made by .nfhs5_fs_source()
   death = .nfhs5_fs_recode("household", "deaths", "deaths reported by households")
 )
 
@@ -39,7 +39,7 @@
 
 .NFHS5_FS_SCALE <- c(ratio1000 = 1000, pct = 100, mean = 1)
 
-# sex ratio: females divided by males. Other types: a share of the population.
+# sex ratio is females per male; other types are a share of the population
 .nfhs5_fs_num_den <- function(v, w, type) {
   den <- if (type == "ratio1000") rlang::expr(!!w * (1 - !!v)) else w
   list(
@@ -48,7 +48,7 @@
   )
 }
 
-# indicator definitions. For the comparison with the published fact sheets, refer to vignette("reproducing-factsheets").
+# indicator definitions; vignette("reproducing-factsheets") compares them with the published values
 .nfhs5_fs_defs <- function() {
   vax <- function(x) rlang::expr(!!rlang::sym(x) %in% 1:4)
   yes <- function(x) rlang::expr(!is.na(!!rlang::sym(x)) & !!rlang::sym(x) == 1)
@@ -61,7 +61,7 @@
   bmi_w <- quote(v445 >= 1200 & v445 < 6000 & v213 != 1 & (is.na(v222) | v222 >= 2))
   # hv105 98 is age not known
   glu <- quote(hv105 >= 15 & hv105 != 98 & shb74 >= 20 & shb74 < 500)
-  # mean of measurements 2 and 3. If not valid, mean of 1 and 2, or the one valid measurement. Values of 990 or more are not measurements.
+  # mean of readings 2 and 3, else 1 and 2, else the one valid reading; 990 and above are not readings
   okbp <- function(x) rlang::expr((!is.na(!!rlang::sym(x)) & !!rlang::sym(x) >= 20 & !!rlang::sym(x) < 990))
   bpread <- function(k) {
     r <- rlang::syms(paste0(c("shb18", "shb25", "shb29"), k))
@@ -93,9 +93,9 @@
   full <- rlang::expr(!!dose("h2") == 1 & !!dose("h9") == 1 & !!doses(c("h4", "h6", "h8")) >= 3 & !!dpt3)
   full_card <- rlang::expr(!!card("h2") == 1 & !!card("h9") == 1 & !!cards(c("h4", "h6", "h8")) >= 3 &
     (!!cards(c("h3", "h5", "h7")) >= 3 | !!cards(c("h51", "h52", "h53")) >= 3))
-  # use an explicit ( call. dbplyr does not put brackets around a spliced |, and rlang removes literal parentheses around !!.
+  # explicit ( call: dbplyr does not bracket a spliced |, and rlang drops literal parentheses around !!
   anyyes <- function(xs) rlang::call2("(", Reduce(function(a, b) rlang::expr(!!a | !!b), lapply(xs, yes)))
-  # facility or provider only. Pharmacy, shop, relative, healer, camp and anganwadi do not count.
+  # facility or provider only; pharmacy, shop, relative, healer, camp and anganwadi do not count
   care_d <- anyyes(paste0("h12", c(letters[1:10], "l", "m", "n", "r", "u")))
   care_f <- anyyes(paste0("h32", c(letters[1:10], "l", "m", "n", "r", "v")))
   within2d <- function(t) rlang::expr(((!!t >= 100 & !!t <= 147) | (!!t >= 200 & !!t <= 202)))
@@ -188,7 +188,7 @@
     .fsi(87, "menb", hb40 < 1850, !!df & hv104 == 1 & mv012 <= 49 & hb40 >= 1200 & hb40 < 6000),
     .fsi(88, "ir", v445 >= 2500, !!bmi_w),
     .fsi(89, "menb", hb40 >= 2500, !!df & hv104 == 1 & mv012 <= 49 & hb40 >= 1200 & hb40 < 6000),
-    # remove verbal-only consent (hc52 7). Children with the code "refused" had a test, and they count.
+    # drop verbal-only consent (hc52 7); children coded "refused" had a test and count
     .fsi(92, "pr", hc57 %in% 1:3, !!df & hc1 >= 6 & hc1 <= 59 & hc57 %in% 1:4 & hc52 %in% c(1, 2)),
     .fsi(93, "ir", v457 %in% 1:3, v457 %in% 1:4 & v213 != 1),
     .fsi(94, "ir", v457 %in% 1:3, v457 %in% 1:4 & v213 == 1),
@@ -207,7 +207,7 @@
     .fsi(108, "pr", !!mild, hv104 == 1 & !!bp),
     .fsi(109, "pr", !!severe, hv104 == 1 & !!bp),
     .fsi(110, "pr", !!sys >= 140 | !!dia >= 90 | !!yes("shb21"), hv104 == 1 & !!bp),
-    # cancer screening comes from the interviews. "Not asked" counts as "not screened".
+    # screening comes from the interviews; "not asked" counts as not screened
     .fsi(111, "ir", !!yes("sb79"), v012 >= 30),
     .fsi(112, "ir", !!yes("sb80"), v012 >= 30),
     .fsi(113, "ir", !!yes("sb81"), v012 >= 30),
@@ -269,7 +269,7 @@
     .fsi(131, "pr", sh26 == 1, hv104 == 1 & hv105 >= 15 & hv105 != 98 & !is.na(sh26))
   )
   names(defs) <- vapply(defs, function(d) as.character(d$id), character(1))
-  # named intermediate quantities. nfhs5_explain() shows them by name.
+  # named intermediate quantities, shown by nfhs5_explain()
   derived <- list(
     systolic_bp = list(expr = sys, desc = "mean of the 2nd and 3rd systolic measurements (else the 1st and 2nd, else the one valid measurement)"),
     diastolic_bp = list(expr = dia, desc = "mean of the 2nd and 3rd diastolic measurements (else the 1st and 2nd, else the one valid measurement)"),
@@ -292,5 +292,5 @@
   defs
 }
 
-# survey variables referenced inside the quoted indicator definitions
+# Survey variables referenced inside quoted indicator definitions
 utils::globalVariables(unique(unlist(lapply(.nfhs5_fs_defs(), function(d) c(all.vars(d$value), all.vars(d$pop), all.vars(d$phase1))))))

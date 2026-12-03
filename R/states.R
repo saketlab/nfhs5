@@ -1,4 +1,4 @@
-# v024 codes with the canonical spellings of bharatversh and the regions of the NFHS-5 report
+# v024 codes to bharatversh names and the six NFHS regions
 .NFHS5_STATES <- data.frame(
   code = c(1:25, 27:37),
   name = c(
@@ -24,7 +24,7 @@
   "a and n islands" = "Andaman & Nicobar Islands", "andaman and nicobar" = "Andaman & Nicobar Islands"
 )
 
-# Agencies use "&" and "and" as the same word
+# agencies mix & and and
 .nfhs5_state_key <- function(x) trimws(gsub("[^a-z0-9]+", " ", gsub("&", "and", tolower(x), fixed = TRUE)))
 
 

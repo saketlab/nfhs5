@@ -68,7 +68,7 @@ nfhs5_plot_map <- function(df, value, level = c("state", "district"),
   if (rlang::quo_is_null(facet)) {
     map_sf <- nfhs5_attach_geometry(df, level = level)
   } else {
-    # Attach the geometry to each panel. Thus each panel has all the areas
+    # every panel needs all areas
     f <- rlang::as_name(facet)
     keys <- if (is.factor(df[[f]])) factor(levels(droplevels(df[[f]])), levels(df[[f]])) else unique(df[[f]])
     map_sf <- do.call(rbind, lapply(seq_along(keys), function(i) {

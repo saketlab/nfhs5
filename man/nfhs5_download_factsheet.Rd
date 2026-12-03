@@ -22,8 +22,8 @@ publication OF43) into \code{dest} without requiring a DHS login. Use
 \code{\link[=nfhs5_factsheet]{nfhs5_factsheet()}} to reproduce the indicators from NFHS-5 microdata.
 }
 \examples{
-\dontrun{
-nfhs5_download_factsheet("~/docs/nfhs5")
+\donttest{
+nfhs5_download_factsheet(tempdir())
 }
 }
 \seealso{

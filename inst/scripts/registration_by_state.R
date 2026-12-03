@@ -25,7 +25,7 @@ con <- nfhs5_connect(DATA_DIR)
 
 state_labels <- nfhs5_val_labels(con, "hv024", table = "household", as_vector = TRUE)
 
-# -- 1. Birth registration
+# 1. Birth registration
 hm <- dplyr::tbl(con, "household_member")
 
 birth_reg <- hm |>
@@ -45,7 +45,7 @@ birth_reg <- hm |>
 
 birth_reg$State <- tools::toTitleCase(state_labels[as.character(birth_reg$hv024)])
 
-# -- 2. Death registration
+# 2. Death registration
 hh <- dplyr::tbl(con, "household")
 
 death_wide <- hh |>
@@ -70,7 +70,7 @@ death_agg <- tidyr::pivot_longer(
 
 death_agg$State <- tools::toTitleCase(state_labels[as.character(death_agg$hv024)])
 
-# -- 3. Combine and display
+# 3. Combine and display
 result <- dplyr::inner_join(
   dplyr::select(birth_reg, State, hv024, birth_reg_pct),
   dplyr::select(death_agg, State, hv024, death_reg_pct),
@@ -84,7 +84,7 @@ cat("NFHS-5  Vital Registration % by State (survey-weighted)\n")
 cat("==========================================================\n")
 print(result, n = Inf, digits = 4)
 
-# -- 4. 18 major states
+# 4. 18 major states
 major18 <- c(
   "Andhra Pradesh", "Assam", "Bihar", "Chhattisgarh", "Gujarat",
   "Haryana", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh",

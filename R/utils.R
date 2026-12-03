@@ -1,6 +1,6 @@
 .nfhs5_extdata_cache <- new.env(parent = emptyenv())
 
-# Read a CSV file from inst/extdata, one time in each session
+# read once per session
 .nfhs5_extdata_csv <- function(file, ...) {
   if (is.null(.nfhs5_extdata_cache[[file]])) {
     path <- system.file("extdata", file, package = "nfhs5")
@@ -16,7 +16,7 @@
 }
 
 
-# DuckDB SET and COPY do not accept bind parameters. Escape a path before you paste it in
+# SET and COPY take no bind parameters
 .sql_str <- function(x) gsub("'", "''", x, fixed = TRUE)
 
 
@@ -82,8 +82,7 @@
 }
 
 
-# If DuckDB cannot write to temp_directory, it stops and does not spill. By
-# default, it also starts one thread for each core, each with its own buffers.
+# DuckDB stops without a writable temp_directory and starts a thread per core
 .duckdb_tune <- function(con, memory_limit, temp_directory, threads) {
   dir.create(temp_directory, recursive = TRUE, showWarnings = FALSE)
   DBI::dbExecute(con, sprintf("SET memory_limit = '%s'", memory_limit))
@@ -97,7 +96,7 @@
 }
 
 
-# Recode tables have 3-6482 columns, thus the byte budget also limits the rows
+# wide tables: the byte budget also caps rows
 .rows_per_chunk <- function(n_cols, chunk_size, chunk_bytes) {
   max(1L, min(chunk_size, as.integer(chunk_bytes / (max(n_cols, 1L) * 8))))
 }
@@ -389,7 +388,7 @@ nfhs5_month_share <- function(df, cmc, by = NULL, wt = NULL) {
   keep <- !is.na(y) & !is.na(rank_by) & !is.na(weight)
   o <- order(rank_by[keep])
   w <- weight[keep][o]
-  # Rank at the weight midpoint of each unit, not at equal intervals
+  # rank at the weight midpoint of each unit
   list(y = y[keep][o], w = w, rank = (cumsum(w) - w / 2) / sum(w))
 }
 
@@ -488,8 +487,7 @@ nfhs5_birth_sequences <- function(con, by = NULL, max_parity = 8L) {
 
   mother_group <- c(geo_cols, "caseid")
 
-  # STRING_AGG skips NULL. The filter on total_parity == valid_parity removes each mother
-  # who has a b4 code that is not valid
+  # STRING_AGG skips NULL; the parity filter drops mothers with an invalid b4
   seqs <- nfhs5_table(con, "births") |>
     dplyr::select(dplyr::all_of(c("caseid", "bord", "b4", geo_cols))) |>
     dplyr::mutate(sex = dplyr::case_when(
@@ -524,4 +522,14 @@ nfhs5_birth_sequences <- function(con, by = NULL, max_parity = 8L) {
       pct = .data$n / .data$total * 100,
       .by = dplyr::all_of(c(geo_cols, "parity"))
     )
+}
+
+
+# withr is only in Suggests
+.local_envvar <- function(name, value, envir = parent.frame()) {
+  old <- Sys.getenv(name, unset = NA)
+  set <- function(v) if (is.na(v)) Sys.unsetenv(name) else do.call(Sys.setenv, stats::setNames(list(v), name))
+  set(value)
+  do.call(on.exit, list(substitute(set(old)), add = TRUE, after = FALSE), envir = envir)
+  invisible(old)
 }

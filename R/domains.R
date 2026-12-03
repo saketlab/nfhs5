@@ -328,8 +328,7 @@ nfhs5_domain <- function(con, domain, decode = FALSE) {
   sel_vars <- vars[vars %in% avail]
   missing <- vars[!vars %in% avail]
 
-  core_design <- unname(.NFHS5_DESIGN[[spec$design]][c("weight", "psu", "strata")])
-  required <- unique(c(core_design, spec$decode_vars))
+  required <- unique(c(.nfhs5_domain_design_cols(spec), spec$decode_vars))
   missing_required <- intersect(missing, required)
   if (length(missing_required) > 0) {
     cli::cli_abort(c(

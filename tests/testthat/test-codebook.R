@@ -28,12 +28,11 @@ test_that(".nfhs5_var_topic reads the section digits from the base variable, not
 })
 
 test_that(".nfhs5_var_topic only applies the numeric section scheme to v-prefixed variables", {
-  # m/h-series item numbers do not use v-series numbers. Thus the number alone gives the wrong section
+  # m/h-series numbers do not follow v-series sections
   expect_equal(nfhs5:::.nfhs5_var_topic("m14", "individual"), "Maternal and child health")
   expect_equal(nfhs5:::.nfhs5_var_topic("m14_1", "individual"), "Maternal and child health")
   expect_equal(nfhs5:::.nfhs5_var_topic("h1_1", "individual"), "Maternal and child health")
   expect_equal(nfhs5:::.nfhs5_var_topic("caseid", "individual"), "Other")
-  # Verify complete DHS recode prefix and section classification
   expect_equal(nfhs5:::.nfhs5_var_topic("v714", "individual"), "Husband's background and women's work")
   expect_equal(nfhs5:::.nfhs5_var_topic("v751", "individual"), "HIV/AIDS and STIs")
   expect_equal(nfhs5:::.nfhs5_var_topic("v801", "individual"), "Survey administration")

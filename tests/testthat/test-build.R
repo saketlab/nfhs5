@@ -33,9 +33,9 @@ test_that("skip_errors = TRUE also skips a missing DTA file, not just a corrupt 
   root <- withr::local_tempdir()
   out <- withr::local_tempdir()
   .write_births_dta(root, tibble::tibble(caseid = as.character(1:3), bord = 1:3))
-  # The test does not write the individual DTA. The file is missing, not corrupt
+  # the individual DTA is missing, not corrupt
 
-  # One warning for the skipped table, and one warning for the build summary
+  # one warning for the skipped table, one for the summary
   w <- capture_warnings(nfhs5_build(root, out, tables = c("births", "individual"), skip_errors = TRUE))
   expect_match(w, "individual", all = FALSE)
   expect_true(file.exists(file.path(out, "births.parquet")))
@@ -84,7 +84,7 @@ test_that("a failed rebuild never leaves mismatched Parquet and labels", {
   suppressMessages(nfhs5_build(root, out, tables = "births"))
   old <- arrow::read_parquet(file.path(out, "births.parquet"))
 
-  # A value label with a Stata tagged missing key stops the build before it changes the output
+  # a tagged missing key in a value label stops the build before it writes output
   .write_births_dta(root, tibble::tibble(
     caseid = as.character(1:3),
     status = haven::labelled(
@@ -120,7 +120,7 @@ test_that("tagged missing values build by default and stay recoverable with nfhs
   ))
   suppressMessages(nfhs5_build(root, out, tables = "births"))
 
-  # The values stay NA. Thus estimates use them as missing values
+  # the values stay NA, so estimates treat them as missing
   p <- arrow::read_parquet(file.path(out, "births.parquet"))
   expect_equal(p$status, c(1, NA, NA, NA), ignore_attr = TRUE)
 
@@ -132,7 +132,7 @@ test_that("tagged missing values build by default and stay recoverable with nfhs
   expect_equal(m$variable, c("status", "status"))
   expect_equal(m$tag, c("a", "b"))
   expect_equal(m$label, c("refusal", NA))
-  # The build does not record a plain NA (row 3, not applicable)
+  # a plain NA (row 3, not applicable) is not recorded
   expect_false("3" %in% m$caseid)
 })
 
@@ -208,7 +208,7 @@ test_that("staged Parquet filenames are PID-suffixed, not shared across processe
   out <- withr::local_tempdir()
   .write_births_dta(root, tibble::tibble(caseid = as.character(1:3), bord = 1:3))
 
-  # Old temporary file from a different (fake) PID. The build must not change it
+  # stale temp file from another PID must survive
   stale <- file.path(out, sprintf("births.parquet.tmp.%d", Sys.getpid() + 99999L))
   dir.create(out, showWarnings = FALSE)
   writeLines("stale from another process", stale)
@@ -224,7 +224,7 @@ test_that("the default build uses only the DTA files that it finds, in any layou
   .skip_build_deps()
   root <- withr::local_tempdir()
   out <- withr::local_tempdir()
-  # A flat folder and a lowercase name, as in a single DHS download
+  # Flat folder, lowercase filename
   haven::write_dta(tibble::tibble(caseid = as.character(1:3)), file.path(root, "iacr7efl.dta"))
 
   suppressMessages(nfhs5_build(root, out))

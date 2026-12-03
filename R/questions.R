@@ -1,5 +1,4 @@
-# The question bank in inst/extdata/nfhs5_questions.csv, from the official IIPS
-# NFHS-5 questionnaire instruments. The function reads the file one time in each session.
+# question bank from the official IIPS NFHS-5 questionnaires
 .nfhs5_load_questions <- function() {
   df <- .nfhs5_extdata_csv("nfhs5_questions.csv", colClasses = "character")
   df$page <- as.integer(df$page)

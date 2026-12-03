@@ -140,7 +140,7 @@ nfhs5_svydesign <- function(df, weight = NULL) {
 }
 
 
-# survey sets "fail" when it loads. Both "fail" and no value mean "not selected".
+# survey sets fail on load, so fail means not chosen
 .lonely_psu_chosen <- function() !identical(getOption("survey.lonely.psu", "fail"), "fail")
 
 
@@ -244,7 +244,7 @@ nfhs5_weighted_mean <- function(df, ..., by = NULL, wt = NULL, scale = 1) {
     rlang::as_name(wt)
   }
   w <- rlang::sym(w)
-  # DuckDB does not multiply a BOOLEAN by a number. Thus, change each value to a number first
+  # DuckDB cannot multiply a BOOLEAN
   num <- lapply(xs, function(x) rlang::quo(as.numeric(!!x)))
   stats <- lapply(rlang::syms(names(xs)), function(v) {
     rlang::expr(!!scale * sum(ifelse(is.na(!!v), 0, !!v * !!w), na.rm = TRUE) /

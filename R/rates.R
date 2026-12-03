@@ -35,8 +35,10 @@
 #' nfhs5_fertility(con, by = "state") |> dplyr::filter(age_group == "TFR")
 #' nfhs5_disconnect(con)
 nfhs5_fertility <- function(con, by = "national", months = 36) {
+  .nfhs5_check_con(con)
   groups <- .nfhs5_rate_groups(by)
   months <- .check_count(months, "months")
+  d <- .NFHS5_DESIGN$individual
   b3_cols <- sort(grep("^b3_[0-9]+$", .nfhs5_fields(con, "individual"), value = TRUE))
   if (!length(b3_cols)) {
     cli::cli_abort("No {.code b3_*} birth-date columns found in {.val individual}.")
@@ -45,7 +47,7 @@ nfhs5_fertility <- function(con, by = "national", months = 36) {
   # exposure: months of age a - months .. a - 1 in each 5-year group g
   sql <- sprintf(
     "
-    WITH w AS (SELECT v005 / %3$.0f AS w, v008, v011, v024, v025, [%1$s] AS b FROM individual),
+    WITH w AS (SELECT %4$s / %3$.0f AS w, v008, v011, %5$s AS v024, %6$s AS v025, [%1$s] AS b FROM individual),
     g AS (
       SELECT w, v024, v025, a, unnest(range(CAST(floor((a - %2$d) / 60) AS BIGINT), CAST(floor((a - 1) / 60) AS BIGINT) + 1)) AS ag
       FROM (SELECT w, v024, v025, v008 - v011 AS a FROM w)),
@@ -59,7 +61,7 @@ nfhs5_fertility <- function(con, by = "national", months = 36) {
       WHERE b3 BETWEEN v008 - %2$d AND v008 - 1 GROUP BY ALL)
     SELECT e.v024, e.v025, e.ag, e.py, coalesce(b.births, 0) AS births
     FROM expo e LEFT JOIN bir b USING (v024, v025, ag) WHERE e.ag BETWEEN 3 AND 9",
-    b3, months, .NFHS5_WT_SCALE
+    b3, months, .NFHS5_WT_SCALE, d[["weight"]], d[["state"]], d[["res"]]
   )
   cells <- tibble::as_tibble(DBI::dbGetQuery(con, sql))
 
@@ -102,11 +104,13 @@ nfhs5_fertility <- function(con, by = "national", months = 36) {
 #' nfhs5_child_mortality(con, by = "residence")
 #' nfhs5_disconnect(con)
 nfhs5_child_mortality <- function(con, by = "national", months = 60) {
+  .nfhs5_check_con(con)
   groups <- .nfhs5_rate_groups(by)
   months <- .check_count(months, "months")
-  # DHS cohorts: cohorts across the period start count half. Cohorts across the interview count half exposure and all deaths.
+  d <- .NFHS5_DESIGN$individual
+  # DHS cohorts: across the period start count half; across the interview, half exposure and all deaths
   sql <- sprintf("
-    WITH k AS (SELECT v005 / %2$.0f AS w, v008 - %1$d AS tl, v008 AS tu, v024, v025, b3, b5, b7 FROM births
+    WITH k AS (SELECT %3$s / %2$.0f AS w, v008 - %1$d AS tl, v008 AS tu, %4$s AS v024, %5$s AS v025, b3, b5, b7 FROM births
       WHERE b3 >= v008 - %1$d - 60), -- no segment goes past 60 months
     s AS (SELECT * FROM (VALUES (0, 1), (1, 3), (3, 6), (6, 12), (12, 24), (24, 36), (36, 48), (48, 60)) t(a, b)),
     x AS (
@@ -122,7 +126,7 @@ nfhs5_child_mortality <- function(con, by = "national", months = 60) {
       -- a child is exposed to a segment only if alive at its start
       WHERE b5 = 1 OR b7 >= s.a)
     SELECT v024, v025, a, sum(w * expo) AS expo, sum(w * death) AS deaths
-    FROM x WHERE expo > 0 GROUP BY ALL", months, .NFHS5_WT_SCALE)
+    FROM x WHERE expo > 0 GROUP BY ALL", months, .NFHS5_WT_SCALE, d[["weight"]], d[["state"]], d[["res"]])
   cells <- tibble::as_tibble(DBI::dbGetQuery(con, sql))
 
   cells |>

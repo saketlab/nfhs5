@@ -1,5 +1,5 @@
-# 10 respondents: 8 in state 1, 2 in state 2 (a deliberately small cell for
-# suppression tests). v458 = 2 * v191 exactly, for a clean r = 1 correlation.
+# 10 respondents: 8 in state 1, 2 in state 2 (a small cell)
+# v458 = 2 * v191, so r = 1
 .mcp_test_con <- function(.local_envir = parent.frame()) {
   rows <- data.frame(
     caseid = paste0("c", 1:10),
@@ -14,7 +14,6 @@
     v457   = c(1, 4, 1, 4, 1, 4, 1, 4, 2, 2), # state 1: 4/8 anaemic; state 2: 2/2 anaemic
     v458   = (1:10) * 2
   )
-  # sprintf() is already vectorized over the columns; no row-wise apply() needed
   values_sql <- paste(
     sprintf(
       "('%s',%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
@@ -42,10 +41,9 @@
 }
 
 
-# State 1: districts 11, 12 (n = 20 each), district 13 (n = 2, small).
-# State 2: districts 21 (n = 20), district 22 (n = 2, small).
-# Two small districts nationally, each in a different state: a global
-# check misses this, a per-state one catches it.
+# state 1: districts 11, 12 (n = 20 each), 13 (n = 2)
+# state 2: districts 21 (n = 20), 22 (n = 2)
+# one small district in each state: only a per-state check catches it
 .mcp_district_test_con <- function(.local_envir = parent.frame()) {
   spec <- list(`1` = c(`11` = 20L, `12` = 20L, `13` = 2L), `2` = c(`21` = 20L, `22` = 2L))
   rows <- do.call(rbind, unlist(lapply(names(spec), function(v024) {
@@ -88,13 +86,11 @@ test_that("district grouping scopes secondary suppression to each state, not the
   state1 <- by_district[by_district$v024 == 1, ]
   state2 <- by_district[by_district$v024 == 2, ]
 
-  # State 1: district 13 is the only primary-small one; hiding just it would
-  # be recoverable from the state-1 total, so a second district is suppressed too.
+  # state 1: the state total recovers a lone hidden district 13, so hide a second one
   expect_equal(sum(is.na(state1$n)), 2L)
   expect_true(is.na(state1$n[state1$sdist == 13]))
 
-  # State 2: both districts end up hidden; with only one sibling, that
-  # sibling is the next-smallest survivor.
+  # state 2: the only sibling is the next smallest, so both are hidden
   expect_true(all(is.na(state2$n)))
 })
 
@@ -109,8 +105,7 @@ test_that("district grouping never recovers a hidden district by subtracting the
   state1 <- by_district[by_district$v024 == 1, ]
   shown <- state1[!is.na(state1$n), ]
 
-  # Two rows hidden here, not one, so state1_total$n - sum(shown$n) can no
-  # longer isolate a single district's true n and mean.
+  # two hidden rows, so state1_total$n - sum(shown$n) cannot isolate one district
   expect_lt(nrow(shown), nrow(state1) - 1L)
 })
 
@@ -172,8 +167,7 @@ test_that("nfhs5_mcp_summary_stats suppresses cells below min_cell_n", {
   expect_true(is.na(state2$mean_unweighted))
   expect_true(is.na(state2$n))
   expect_match(state2$note, "suppressed")
-  # state1 (n = 8) is suppressed too: leaving it alone would let state2 be
-  # recovered by subtraction from an ungrouped total.
+  # secondary suppression stops overall minus shown
   expect_true(is.na(state1$mean_unweighted))
   expect_true(is.na(state1$n))
   expect_match(state1$note, "subtraction")
@@ -187,8 +181,7 @@ test_that("secondary suppression closes the differencing attack: total - shown g
   overall <- nfhs5_mcp_summary_stats(con, "anemia", "v191")
   by_state <- nfhs5_mcp_summary_stats(con, "anemia", "v191", group_var = "v024")
 
-  # by_state is fully suppressed, so subtracting it from overall no longer
-  # recovers state2 (true n = 2, mean = 9.5).
+  # overall minus by_state cannot recover state2 (n = 2, mean = 9.5)
   expect_false(is.na(overall$n)) # the national total itself is fine (n = 10 >= 3)
   expect_true(all(is.na(by_state$n)))
   expect_true(all(is.na(by_state$mean_unweighted)))
@@ -222,8 +215,7 @@ test_that("nfhs5_mcp_proportion computes weighted share matching a condition", {
   expect_equal(overall$n, 10L)
   expect_equal(overall$pct_unweighted, 60) # 6 of 10 anaemic
 
-  # state2 is 100% anaemic: a homogeneous group reveals every member's
-  # status, so it's suppressed regardless of threshold, pulling state1 in too.
+  # every state2 member matches, so state2 is suppressed and state1 with it
   by_state <- nfhs5_mcp_proportion(con, "anemia", "v457", op = "in", value = "1,2,3", group_var = "v024")
   expect_true(all(is.na(by_state$pct_unweighted)))
 })
@@ -235,7 +227,7 @@ test_that("nfhs5_mcp_proportion rejects op='eq' on a non-categorical variable", 
     nfhs5_mcp_proportion(con, "anemia", "v191", op = "eq", value = "7"),
     "coded/categorical"
   )
-  # threshold ops remain fine on the same continuous variable
+  # thresholds are allowed on the same continuous variable
   withr::local_options(nfhs5.mcp.min_cell_n = 1)
   expect_no_error(nfhs5_mcp_proportion(con, "anemia", "v191", op = "lt", value = "5"))
 })
@@ -245,13 +237,12 @@ test_that("nfhs5_mcp_proportion suppresses a rare match count even when the grou
   con <- .mcp_test_con()
   withr::local_options(nfhs5.mcp.min_cell_n = 3)
 
-  # v457 == 2 matches 2 of 10 (both state2); n = 10 clears the threshold
-  # but the match count (2) does not.
+  # Rare match suppression: n = 10 passes, but the match count does not
   rare <- nfhs5_mcp_proportion(con, "anemia", "v457", op = "eq", value = "2")
   expect_true(is.na(rare$pct_unweighted))
   expect_match(rare$note, "suppressed")
 
-  # v457 %in% 1,2,3 matches 6 of 10; both sides (6 and 4) clear the threshold
+  # both sides of the match pass the threshold
   common <- nfhs5_mcp_proportion(con, "anemia", "v457", op = "in", value = "1,2,3")
   expect_false(is.na(common$pct_unweighted))
 })

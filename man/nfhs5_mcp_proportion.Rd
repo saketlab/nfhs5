@@ -29,7 +29,7 @@ scores, use a threshold (\code{"lt"}/\code{"gte"}/...).}
 \item{op}{One of \code{"eq"}, \code{"lt"}, \code{"lte"}, \code{"gt"}, \code{"gte"}, \code{"in"}.}
 
 \item{value}{For \code{"in"}, a comma-separated list of codes (for example
-\code{"1,2,3"}). For other operators, a single numeric value.}
+\code{"1,2,3"}). For other operators, a single numeric value, rounded to 2 significant digits. Percentages are rounded to 1 decimal. Thus, two near thresholds cannot isolate a small group.}
 
 \item{group_var}{Optional categorical variable to group by (must have
 \code{groupable = TRUE} in \code{\link[=nfhs5_mcp_list_variables]{nfhs5_mcp_list_variables()}}).}

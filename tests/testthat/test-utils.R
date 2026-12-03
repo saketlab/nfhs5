@@ -116,3 +116,14 @@ test_that("nfhs5_concentration_index is negative when the outcome sits with the 
   curve <- nfhs5_concentration_curve(c(1, 0), c(1, 2), c(1, 1))
   expect_equal(curve$cum_outcome, c(1, 1))
 })
+
+test_that(".local_envvar restores nested values in reverse order", {
+  f <- function() {
+    .local_envvar("NFHS5_TEST_ENV", "a")
+    .local_envvar("NFHS5_TEST_ENV", "b")
+    Sys.getenv("NFHS5_TEST_ENV")
+  }
+  withr::local_envvar(NFHS5_TEST_ENV = "orig")
+  expect_equal(f(), "b")
+  expect_equal(Sys.getenv("NFHS5_TEST_ENV"), "orig")
+})

@@ -1,5 +1,5 @@
 test_that(".na_slot marks DHS slots India did not field", {
-  # Examined in the raw DTA: m49a has 0 non-null values in 1,274,250 rows.
+  # m49a is empty in the raw DTA
   expect_true(.na_slot("na - during pregnancy took: sp/fansidar for malaria"))
   expect_true(.na_slot("NA - other antimalarial taken for fever"))
   expect_false(.na_slot("type of mosquito bed net(s) slept under last night"))

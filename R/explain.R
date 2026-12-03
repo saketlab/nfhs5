@@ -64,7 +64,7 @@ nfhs5_explain <- function(indicator, con = NULL) {
   structure(out, class = "nfhs5_explain")
 }
 
-# top-level operands of op. Operands in parentheses also count.
+# top-level operands of op, parenthesized ones included
 .nfhs5_split <- function(e, op) {
   if (is.call(e) && identical(e[[1]], as.name("(")) && is.call(e[[2]]) && identical(e[[2]][[1]], as.name(op))) {
     return(.nfhs5_split(e[[2]], op))
@@ -176,7 +176,7 @@ nfhs5_explain <- function(indicator, con = NULL) {
   if (ok) lapply(terms, `[[`, 2)
 }
 
-# one condition in words. For an unknown shape, give the names of its variables.
+# one condition in words; unknown shapes list their variables
 .nfhs5_describe <- function(e, lab) {
   if (isTRUE(e)) {
     return("all persons")

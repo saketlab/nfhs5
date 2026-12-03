@@ -21,13 +21,12 @@ An S3 list of class \code{c("nfhs5_state", "nfhs_state")} with elements
 \code{connection}, \code{allowed_transitions}, and \code{next_action}.
 }
 \description{
-Reports where a workspace is in the NFHS-5 data lifecycle, without errors:
+Non-throwing state inspector for the NFHS-5 data lifecycle:
 \code{uninitialized -> auth_ready -> raw_partial -> raw_ready -> built_partial / built_degraded -> ready -> connected / connected_degraded / disconnected}.
 }
 \details{
-The result also gives the allowed transitions and the next command to run.
-It never prompts and never includes the password. \code{nfhs1} to \code{nfhs5} return
-the same structure.
+The result has the same structure in \code{nfhs1} through \code{nfhs5}. It never
+prompts on stdin and never contains the DHS password.
 }
 \examples{
 nfhs5_state()

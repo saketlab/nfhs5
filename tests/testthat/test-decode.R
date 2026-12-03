@@ -6,7 +6,6 @@ test_that("nfhs5_val_labels(table = NULL) warns instead of silently merging coll
 
   expect_error(nfhs5_val_labels(con, "v024", as_vector = TRUE), "more than one table")
 
-  # With table, there is no warning
   vec <- nfhs5_val_labels(con, "v024", table = "individual", as_vector = TRUE)
   expect_type(vec, "character")
   expect_false("table_name" %in% names(nfhs5_val_labels(con, "v024", table = "individual")))
@@ -62,7 +61,7 @@ test_that("nfhs5_decode works lazily and matches the eager result", {
 
 test_that("nfhs5_decode handles a non-syntactic-looking but valid column name safely", {
   con <- .nfhs5_test_fixture()
-  # v005 has no value labels. A lazy decode of v005 must not give an error on the CAST(...) SQL
+  # v005 has no value labels; a lazy decode must not fail on the CAST(...) SQL
   res <- nfhs5_table(con, "individual") |>
     dplyr::select(caseid, v005) |>
     nfhs5_decode(con, v005, table = "individual") |>

@@ -1,15 +1,5 @@
-# cache for each session. With it, the package downloads each remote GeoJSON only one time.
+# one download per GeoJSON per session
 .nfhs5_geo_cache <- new.env(parent = emptyenv())
-
-.nfhs5_read_geo <- function(path) {
-  cached <- .nfhs5_geo_cache[[path]]
-  if (!is.null(cached)) {
-    return(cached)
-  }
-  geo <- sf::st_read(path, quiet = TRUE)
-  .nfhs5_geo_cache[[path]] <- geo
-  geo
-}
 
 
 # NFHS-5 shdist codes for the second of each same-named district pair
@@ -50,8 +40,25 @@
 
 # state boundaries with v024 as the key, from the canonical state names
 .nfhs5_state_geo <- function(path) {
-  geo <- .nfhs5_read_geo(path)
+  cached <- .nfhs5_geo_cache[[path]]
+  if (!is.null(cached)) return(cached)
+  geo <- sf::st_read(path, quiet = TRUE)
   geo$v024 <- .NFHS5_STATES$code[match(nfhs5_state_label(geo$state_name), .NFHS5_STATES$name)]
+  .nfhs5_geo_cache[[path]] <- geo
+  geo
+}
+
+# district boundaries with sdist as the key
+.nfhs5_district_geo <- function(path) {
+  cached <- .nfhs5_geo_cache[[path]]
+  if (!is.null(cached)) return(cached)
+  geo <- sf::st_read(path, quiet = TRUE)
+  geo$sdist <- as.integer(geo$REGCODE)
+  # the GeoJSON gives one REGCODE to districts with the same name in two states
+  fix <- .NFHS5_SDIST_FIX[paste(geo$state_name, geo$district_name, sep = "|")]
+  geo$sdist[!is.na(fix)] <- fix[!is.na(fix)]
+  geo <- geo[, c("state_name", "district_name", "sdist", "geometry")]
+  .nfhs5_geo_cache[[path]] <- geo
   geo
 }
 
@@ -144,12 +151,7 @@ nfhs5_attach_geometry <- function(df, level = c("state", "district"),
       ))
     }
 
-    dist_geo <- .nfhs5_read_geo(paths$district)
-    dist_geo$sdist <- as.integer(dist_geo$REGCODE)
-    # the GeoJSON gives one REGCODE to districts with the same name in two states
-    fix <- .NFHS5_SDIST_FIX[paste(dist_geo$state_name, dist_geo$district_name, sep = "|")]
-    dist_geo$sdist[!is.na(fix)] <- fix[!is.na(fix)]
-    dist_geo <- dist_geo[, c("state_name", "district_name", "sdist", "geometry")]
+    dist_geo <- .nfhs5_district_geo(paths$district)
 
     .warn_if_dup(dist_geo$sdist, "More than one district feature has the same {.code sdist}. The join can make duplicate rows.")
     .warn_if_dup(df$sdist, "{.arg df} has more than one row for an {.code sdist}. Expected: one row for each district.")

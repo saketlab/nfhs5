@@ -1,7 +1,6 @@
-# Lifecycle state: runtime mode, credentials, raw DTA files, built files, connection.
+# lifecycle state: runtime mode, DHS login, DTA files, built files, connection
 
-# Runtime mode: "interactive", "tty", or "headless".
-# agents in pseudo-TTYs must not block on prompts or browseURL()
+# nfhs.non_interactive, NFHS_NON_INTERACTIVE or CI force headless, so agents never block on stdin
 .nfhs5_runtime_mode <- function() {
   opt_ni <- isTRUE(getOption("nfhs.non_interactive", FALSE)) ||
     isTRUE(getOption("nfhs5.non_interactive", FALSE))
@@ -25,6 +24,7 @@
 }
 
 
+# Stops unless con is an open DuckDB connection.
 .nfhs5_check_con <- function(con, require_labels = FALSE, call = rlang::caller_env()) {
   if (!inherits(con, "DBIConnection")) {
     cli::cli_abort(c(
@@ -70,16 +70,15 @@
 
 .nfhs5_raw_state <- function(dta_dir) {
   expected <- names(.NFHS5_DTA_RELPATHS)
-  out <- list(dir = NULL, state = "unchecked", found_tables = character(), missing_tables = expected)
+  none <- function(dir, state) list(dir = dir, state = state, found_tables = character(), missing_tables = expected)
   if (!.is_scalar_string(dta_dir)) {
-    return(out)
+    return(none(NULL, "unchecked"))
   }
-  out$dir <- path.expand(dta_dir)
-  out$state <- "missing"
-  if (!dir.exists(out$dir)) {
-    return(out)
+  dta_exp <- path.expand(dta_dir)
+  if (!dir.exists(dta_exp)) {
+    return(none(dta_exp, "missing"))
   }
-  out$dir <- normalizePath(out$dir, mustWork = TRUE)
+  out <- none(normalizePath(dta_exp, mustWork = TRUE), "missing")
   exists_vec <- file.exists(.nfhs5_find_dta(out$dir))
   out$found_tables <- expected[exists_vec]
   out$missing_tables <- expected[!exists_vec]
@@ -90,15 +89,18 @@
 
 .nfhs5_built_state <- function(data_dir) {
   expected <- names(.NFHS5_DTA_RELPATHS)
-  out <- list(
-    dir = NULL, state = "missing", tables = character(), missing_tables = expected,
+  none <- function(dir) list(
+    dir = dir, state = "missing", tables = character(), missing_tables = expected,
     labels_ok = FALSE, tagged_na_tables = character(), uncommitted_tables = character()
   )
-  if (!.is_scalar_string(data_dir) || !dir.exists(path.expand(data_dir))) {
-    if (.is_scalar_string(data_dir)) out$dir <- path.expand(data_dir)
-    return(out)
+  if (!.is_scalar_string(data_dir)) {
+    return(none(NULL))
   }
-  out$dir <- normalizePath(path.expand(data_dir), mustWork = TRUE)
+  dir_exp <- path.expand(data_dir)
+  if (!dir.exists(dir_exp)) {
+    return(none(dir_exp))
+  }
+  out <- none(normalizePath(dir_exp, mustWork = TRUE))
   tables <- sort(tools::file_path_sans_ext(list.files(out$dir, pattern = "\\.parquet$")))
   if (!length(tables)) {
     return(out)
@@ -140,16 +142,15 @@
 
 
 .nfhs5_con_state <- function(con) {
-  out <- list(
-    state = "none", valid = FALSE, labels_ok = FALSE,
+  none <- function(state) list(
+    state = state, valid = FALSE, labels_ok = FALSE,
     tables = character(), views = character(), memory_limit = NA_character_
   )
   if (is.null(con)) {
-    return(out)
+    return(none("none"))
   }
   if (!.nfhs5_con_valid(con)) {
-    out$state <- "closed"
-    return(out)
+    return(none("closed"))
   }
   part <- .nfhs5_partition_tbls(con)
   lab_ok <- .labels_available(con)
@@ -170,13 +171,12 @@
 
 #' Inspect the lifecycle state of an NFHS-5 workspace or connection
 #'
-#' Reports where a workspace is in the NFHS-5 data lifecycle, without errors:
+#' Non-throwing state inspector for the NFHS-5 data lifecycle:
 #' `uninitialized -> auth_ready -> raw_partial -> raw_ready -> built_partial /
 #' built_degraded -> ready -> connected / connected_degraded / disconnected`.
 #'
-#' The result also gives the allowed transitions and the next command to run.
-#' It never prompts and never includes the password. `nfhs1` to `nfhs5` return
-#' the same structure.
+#' The result has the same structure in `nfhs1` through `nfhs5`. It never
+#' prompts on stdin and never contains the DHS password.
 #'
 #' @param data_dir Optional built Parquet directory. Defaults to
 #'   `getOption("nfhs5.data_dir")` (or `attr(con, "nfhs_data_dir")` if `con` is

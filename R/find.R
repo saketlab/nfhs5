@@ -82,7 +82,7 @@
   registered_views <- nfhs5_views(con)
   var_tables <- split(rows$table_name, rows$variable)
   covers_via_table <- function(name) all(vapply(var_tables, function(tbls) name %in% tbls, logical(1)))
-  # Use the columns that the view shows, not the declared columns. EXCLUDE can remove a column
+  # use the view's columns; EXCLUDE can drop declared ones
   covers_via_view <- function(name) {
     if (!name %in% registered_views) {
       return(FALSE)
@@ -182,12 +182,10 @@ nfhs5_find <- function(con, keyword, table = NULL,
   res <- .add_join_hint_col(res)
   res <- res[, c("variable", "table", "variable_label", "join_hint")]
 
-  # If the keyword agrees with a known domain, show a tip
-  # In base R, fixed = TRUE ignores ignore.case. Thus, change the two sides to lowercase
+  # fixed = TRUE ignores ignore.case
   hit <- function(txt) grepl(tolower(keyword), tolower(txt), fixed = TRUE)
   matched_domains <- names(NFHS5_DOMAINS)[hit(names(NFHS5_DOMAINS))]
   if (length(matched_domains) == 0) {
-    # Also look for the keyword in the variable names of each domain
     vars <- vapply(NFHS5_DOMAINS, function(d) paste(d$vars, collapse = " "), character(1))
     matched_domains <- names(NFHS5_DOMAINS)[hit(vars)]
   }

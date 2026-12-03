@@ -12,7 +12,7 @@
      CROSS JOIN (VALUES %2$s) s(value, label)",
     state_vars, states
   ))
-  # Builds made before the package recorded tagged missing values do not have these tables
+  # A build without tagged missing values does not have these tables
   for (tbl in c("meta_missing", "meta_missing_labels", "meta_build")) {
     if (DBI::dbExistsTable(con, DBI::Id(schema = "labels", table = tbl))) {
       DBI::dbExecute(con, sprintf("CREATE VIEW %1$s AS SELECT * FROM labels.%1$s", tbl))
@@ -21,7 +21,7 @@
 }
 
 
-# nfhs5_connect() sets this. For other connections, the function does a direct check
+# set by nfhs5_connect(); other connections check directly
 .missing_recorded <- function(con, table) {
   DBI::dbExistsTable(con, "meta_build") && nrow(DBI::dbGetQuery(
     con, "SELECT 1 FROM meta_build WHERE table_name = ? AND tagged_na = 'keep'",
@@ -35,12 +35,8 @@
 
 .LABELS_MISSING <- "labels.duckdb is not attached on this connection. Run nfhs5_build() to make it."
 
-.labels_require <- function(con, call = rlang::caller_env()) {
-  .nfhs5_check_con(con, require_labels = TRUE, call = call)
-}
-
 .labels_query <- function(con, sql, params = list()) {
-  .labels_require(con)
+  .nfhs5_check_con(con, require_labels = TRUE)
   DBI::dbGetQuery(con, sql, params = params)
 }
 
@@ -184,13 +180,13 @@ nfhs5_decode <- function(df, con, variable, table, suffix = "_label", overwrite 
 
 
 .decode_lazy <- function(lazy_tbl, con, var_str, table, new_col) {
-  .labels_require(con)
-  labels_tbl <- dplyr::tbl(con, "meta_value_labels") |>
+  .nfhs5_check_con(con, require_labels = TRUE)
+  labels_tbl <- .nfhs5_tbl(con, "meta_value_labels") |>
     dplyr::filter(.data$variable == var_str, .data$table_name == table) |>
     dplyr::select("value", "label") |>
     dplyr::distinct()
 
-  # Must be different from all columns, also from an earlier decode() in the same chain
+  # unique among all columns, including earlier decode() keys
   join_key <- utils::tail(
     make.unique(c(colnames(lazy_tbl), paste0(".decode_key_", var_str)), sep = "_"),
     1L
@@ -260,8 +256,7 @@ nfhs5_search_vars <- function(con, pattern, table = NULL, include_empty = FALSE)
 }
 
 
-# DHS uses one recode schema for all countries. Modules that India did not
-# field are present but empty, with the label "na - ".
+# unfielded DHS modules exist empty, labelled na -
 NA_SLOT_SQL <- "variable_label NOT ILIKE 'na - %'"
 
 .na_slot <- function(label) grepl("^na - ", label, ignore.case = TRUE)

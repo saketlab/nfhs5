@@ -1,4 +1,4 @@
-# Survey design columns of each recode. Weights are integers, scaled by .NFHS5_WT_SCALE.
+# weights are integers scaled by .NFHS5_WT_SCALE
 .NFHS5_DESIGN <- list(
   individual = c(
     weight = "v005", psu = "v021", strata = "v022", state = "v024", dist = "sdist",
@@ -16,7 +16,5 @@
 
 .NFHS5_WT_SCALE <- 1e6
 
-# Weight, PSU and stratum of the individual recode. Each domain includes them.
-.NFHS5_DESIGN_COLS <- unname(.NFHS5_DESIGN$individual[c("weight", "psu", "strata")])
 
 .NFHS5_STATE_VARS <- unname(vapply(.NFHS5_DESIGN, `[[`, character(1), "state"))

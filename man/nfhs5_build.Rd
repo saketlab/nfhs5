@@ -44,9 +44,7 @@ wide tables they increase peak memory. There is no minimum row count.}
 size string (default \code{"6GB"}). Before it reads data, the function
 calculates the peak as \verb{0.5GB + 3 * chunk_bytes + memory_limit}, and
 stops if the result is more than \code{max_memory}. Each chunk is in memory three
-times: as R columns, as an Arrow table, and as the Parquet row group. The
-default settings give approximately 3.5GB. The measured peak on the real
-NFHS-5 files is 3.2GB (individual, 5972 columns).}
+times: as R columns, as an Arrow table, and as the Parquet row group.}
 
 \item{temp_directory}{DuckDB spill directory. If DuckDB cannot write to this
 directory, it stops and does not spill.}

@@ -1,4 +1,4 @@
-# The tables that nfhs5_build() knows, and the DHS layout path of each DTA file
+# DHS layout path of each DTA file
 .NFHS5_DTA_RELPATHS <- c(
   births           = "Births/IABR7EFL.DTA",
   children         = "Children/IAKR7EFL.DTA",
@@ -11,9 +11,14 @@
 )
 
 .NFHS5_ID_COLS <- list(
-  household = "hhid", household_member = c("hhid", "hvidx"), individual = "caseid",
-  births = c("caseid", "bidx"), children = c("caseid", "midx"), couples = "caseid",
-  men = "mcaseid", fieldworker = "fw000"
+  household = "hhid",
+  household_member = c("hhid", "hvidx"),
+  individual = "caseid",
+  births = c("caseid", "bidx"),
+  children = c("caseid", "midx"),
+  couples = "caseid",
+  men = "mcaseid",
+  fieldworker = "fw000"
 )
 
 
@@ -51,9 +56,7 @@
 #'   size string (default `"6GB"`). Before it reads data, the function
 #'   calculates the peak as `0.5GB + 3 * chunk_bytes + memory_limit`, and
 #'   stops if the result is more than `max_memory`. Each chunk is in memory three
-#'   times: as R columns, as an Arrow table, and as the Parquet row group. The
-#'   default settings give approximately 3.5GB. The measured peak on the real
-#'   NFHS-5 files is 3.2GB (individual, 5972 columns).
+#'   times: as R columns, as an Arrow table, and as the Parquet row group.
 #' @param skip_errors If `TRUE`, the function gives a warning for each table
 #'   that it cannot read or convert, and continues with the other tables.
 #'   Default `FALSE`: the first error stops the build. Code that uses the
@@ -127,7 +130,7 @@ nfhs5_build <- function(
       missing_bullets
     ))
   }
-  # With skip_errors = TRUE, the loop gives a warning for each table that has no file
+  # skip_errors = TRUE warns per missing table
   failures <- character(0)
 
   dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
@@ -207,10 +210,12 @@ nfhs5_build <- function(
 }
 
 
-# Full path of each DTA file. Use the DHS layout path if it exists. If not, use
-# a match on the file name (in any case) anywhere under dta_root
+# DHS layout path first, else a case-insensitive name match under dta_root
 .nfhs5_find_dta <- function(dta_root) {
   canonical <- file.path(dta_root, .NFHS5_DTA_RELPATHS)
+  if (all(file.exists(canonical))) {
+    return(stats::setNames(canonical, names(.NFHS5_DTA_RELPATHS)))
+  }
   found <- list.files(dta_root,
     pattern = "\\.dta$", recursive = TRUE,
     full.names = TRUE, ignore.case = TRUE
@@ -238,7 +243,7 @@ nfhs5_build <- function(
     table_name = tbl,
     variable = lower_names,
     variable_label = vapply(meta, function(col) {
-      # exact = TRUE: do not do a partial match on "labels"
+      # no partial match on labels
       lbl <- attr(col, "label", exact = TRUE)
       if (is.null(lbl)) "" else as.character(lbl)
     }, character(1))
@@ -278,11 +283,11 @@ nfhs5_build <- function(
 
   stage <- paste0("meta_missing_stage_", tbl)
   if (tagged_na == "keep") {
-    # A disk table, not a TEMP table: a TEMP table keeps all tagged cells in memory
+    # disk table; a TEMP table keeps all tagged cells in memory
     DBI::dbExecute(con, sprintf("CREATE OR REPLACE TABLE %s AS SELECT variable, row, tag FROM meta_missing LIMIT 0", stage))
   }
 
-  # The PID suffix gives each build of the same table a different temporary path
+  # PID suffix keeps concurrent builds apart
   staged <- sprintf("%s.tmp.%d", out_parquet, Sys.getpid())
   if (file.exists(staged)) unlink(staged)
   writer <- NULL
@@ -312,7 +317,7 @@ nfhs5_build <- function(
 
     tab <- arrow::as_arrow_table(haven::zap_label(haven::zap_labels(chunk)))
     rm(chunk)
-    # A table with zero rows also gives a schema
+    # zero-row tables still get a schema
     if (is.null(writer)) {
       sink <- arrow::FileOutputStream$create(staged)
       writer <- arrow::ParquetFileWriter$create(
@@ -349,20 +354,18 @@ nfhs5_build <- function(
     cli::cli_abort("The columns of the temporary Parquet file for {.val {tbl}} are not the same as the source columns.")
   }
 
-  # Move the Parquet before the label commit. The rename is atomic
+  # move Parquet before the label commit; rename is atomic
   .nfhs5_swap_parquet(staged, out_parquet)
 
   tryCatch(
     DBI::dbWithTransaction(con, {
-      DBI::dbExecute(con, "DELETE FROM meta_variable_labels WHERE table_name = ?", params = list(tbl))
-      DBI::dbExecute(con, "DELETE FROM meta_value_labels WHERE table_name = ?", params = list(tbl))
-      DBI::dbExecute(con, "DELETE FROM meta_missing WHERE table_name = ?", params = list(tbl))
-      DBI::dbExecute(con, "DELETE FROM meta_missing_labels WHERE table_name = ?", params = list(tbl))
-      DBI::dbExecute(con, "DELETE FROM meta_build WHERE table_name = ?", params = list(tbl))
+      for (meta in c("meta_variable_labels", "meta_value_labels", "meta_missing", "meta_missing_labels", "meta_build")) {
+        DBI::dbExecute(con, sprintf("DELETE FROM %s WHERE table_name = ?", meta), params = list(tbl))
+      }
       DBI::dbAppendTable(con, "meta_variable_labels", var_labels)
       if (nrow(val_rows) > 0) DBI::dbAppendTable(con, "meta_value_labels", val_rows)
       if (tagged_na == "keep") {
-        # Not sorted. A sort uses more memory than the lookups save
+        # unsorted; a sort costs more memory than the lookups save
         DBI::dbExecute(con, sprintf(
           "INSERT INTO meta_missing SELECT ?, variable, row, tag FROM %s", stage
         ), params = list(tbl))
@@ -390,7 +393,7 @@ nfhs5_build <- function(
   if (file.rename(staged, final)) {
     return(invisible(TRUE))
   }
-  # On Windows, file.rename() cannot always overwrite. Make a backup first
+  # file.rename() cannot always overwrite on Windows
   if (!file.exists(final)) {
     cli::cli_abort("Cannot write {.path {final}}.")
   }
@@ -408,7 +411,7 @@ nfhs5_build <- function(
 }
 
 
-# One row for each tagged missing cell in a chunk. offset gives the file row
+# one row per tagged missing cell; offset gives the file row
 .nfhs5_tagged_cells <- function(cols, offset) {
   idx <- lapply(cols, function(col) which(haven::is_tagged_na(col)))
   data.frame(
@@ -418,7 +421,7 @@ nfhs5_build <- function(
   )
 }
 
-# From measured builds: 3 copies of a chunk, the DuckDB limit, and 0.5GB for R
+# 3 copies of a chunk, the DuckDB limit, and 0.5GB for R
 .build_peak_bytes <- function(chunk_bytes, memory_limit) {
   0.5e9 + 3 * chunk_bytes + .parse_bytes(memory_limit)
 }

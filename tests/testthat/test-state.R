@@ -18,7 +18,7 @@ test_that("nfhs5_state reports every lifecycle state cleanly without crashing", 
     st_auth <- nfhs5_state(data_dir = tempfile(), dta_dir = tempfile())
     expect_equal(st_auth$state, "auth_ready")
     expect_equal(st_auth$auth$source, "env")
-    # Never leaks password in state object!
+    # the password never appears in the state
     expect_false(any(grepl("secret", unlist(st_auth), fixed = TRUE)))
   })
 
@@ -63,7 +63,7 @@ test_that("nfhs5_state reports every lifecycle state cleanly without crashing", 
   expect_equal(st_disc$state, "disconnected")
   expect_false(st_disc$ready)
 
-  # Explicit connection state guard catches closed / invalid connections cleanly
+  # the guard catches closed and invalid connections
   expect_error(nfhs5_table(con, "individual"), class = "nfhs5_con_closed")
   expect_error(nfhs5_domain(con, "education"), class = "nfhs5_con_closed")
   expect_error(nfhs5_factsheet(con, indicators = "stunting"), class = "nfhs5_con_closed")
@@ -83,7 +83,7 @@ test_that("headless mode blocks stdin prompts, resolve_view uses explicit status
   expect_equal(.resolve_view(con, "v024", preferred_table = "individual")$status, "resolved")
   expect_equal(.resolve_view(con, "v024", preferred_table = "nope")$status, "invalid_table")
 
-  # Survey design records explicit provenance state
+  # the survey design records its provenance
   if (requireNamespace("survey", quietly = TRUE)) {
     df <- data.frame(v005 = rep(1e6, 4), v021 = c(1, 1, 2, 2), v022 = 1, y = c(1, 0, 1, 0))
     des <- suppressMessages(nfhs5_svydesign(df))
@@ -93,7 +93,7 @@ test_that("headless mode blocks stdin prompts, resolve_view uses explicit status
     expect_equal(ds$weight_scale, 1e6)
   }
 
-  # MCP suppression attribute explicitly distinguishes released vs primary vs secondary
+  # the suppression attribute tells released, primary and secondary apart
   mcon <- .nfhs5_bare_con(
     "SELECT printf('c%02d', i) AS caseid, CASE WHEN i < 8 THEN 1 ELSE 2 END AS v024,
             101 AS sdist, 1 AS v025, 1 AS v190, 1000000 AS v005, i + 1 AS v021, 1 AS v022,
@@ -113,10 +113,10 @@ test_that("setup_dhsrc configures shared dhsrc cleanly inside R (headless + inte
   withr::local_options(nfhs5.dhsrc = rc, nfhs.non_interactive = TRUE)
   withr::local_envvar(DHS_EMAIL = NA, DHS_PASSWORD = NA, DHS_PROJECT = NA)
 
-  # Headless without args aborts cleanly instead of hanging
+  # headless without arguments aborts
   expect_error(setup_dhsrc(), class = "nfhs5_login_missing")
 
-  # Programmatic save writes chmod 600 and advances nfhs5_state() to auth_ready
+  # a save writes chmod 600 and gives auth_ready
   out <- suppressMessages(setup_dhsrc(
     email = "user@example.org", password = "pw=123", project = "India Health",
     verify = FALSE
@@ -133,7 +133,7 @@ test_that("setup_dhsrc configures shared dhsrc cleanly inside R (headless + inte
     "already exists"
   )
 
-  # Interactive guided menu lets user pick among multiple DHS projects by number
+  # the menu picks one of several DHS projects by number
   if (requireNamespace("httr", quietly = TRUE)) {
     answers <- c("guided@example.org", "secret", "2")
     i <- 0L

@@ -1,5 +1,5 @@
-# Connections from nfhs5_connect() keep a cache of the column names. A view can have thousands of columns.
-# SQL skips dbExistsTable(), which in duckdb >= 2.0 rejects I(name) and probes wide views
+# column names are cached per connection; views can be thousands wide
+# a SQL query skips dbExistsTable(), which in duckdb >= 2.0 rejects I(name) and probes wide views
 .nfhs5_tbl <- function(con, name) {
   dplyr::tbl(
     con,

@@ -6,7 +6,7 @@
 \usage{
 nfhs5_mcp_server(
   data_dir = Sys.getenv("NFHS5_MCP_DATA_DIR", unset = NA),
-  min_cell_n = 25L,
+  min_cell_n = .nfhs5_mcp_min_cell_n(),
   type = c("stdio", "http"),
   host = "127.0.0.1",
   port = as.integer(Sys.getenv("MCPTOOLS_PORT", "8090"))
@@ -28,14 +28,15 @@ function suppresses smaller cells. Default \code{25}.}
 Does not return. The server blocks the R process.
 }
 \description{
-The server exposes read-only, aggregate-only MCP tools with cell-size
-suppression (refer to \code{?nfhs5_mcp_summary_stats}): \code{get_state} (server
-readiness and suppression settings via \code{\link[=nfhs5_state]{nfhs5_state()}}),
+The server exposes only read-only, aggregate-only MCP tools: \code{get_state}
+(server readiness and suppression configuration via \code{\link[=nfhs5_state]{nfhs5_state()}}),
 \code{\link[=nfhs5_mcp_list_domains]{nfhs5_mcp_list_domains()}}, \code{\link[=nfhs5_mcp_list_variables]{nfhs5_mcp_list_variables()}},
 \code{\link[=nfhs5_mcp_list_states]{nfhs5_mcp_list_states()}}, \code{\link[=nfhs5_mcp_summary_stats]{nfhs5_mcp_summary_stats()}},
-\code{\link[=nfhs5_mcp_proportion]{nfhs5_mcp_proportion()}}, and \code{\link[=nfhs5_mcp_correlation]{nfhs5_mcp_correlation()}}. \code{session_tools} is
-always off, thus the built-in \code{mcptools} tools that run R code are not
-available.
+\code{\link[=nfhs5_mcp_proportion]{nfhs5_mcp_proportion()}}, and \code{\link[=nfhs5_mcp_correlation]{nfhs5_mcp_correlation()}}. All of them are
+aggregate-only, with cell-size suppression (refer to
+\code{?nfhs5_mcp_summary_stats}). \code{session_tools} is always off, thus the server
+never gives the built-in \code{mcptools} tools that run arbitrary R code in a
+live session.
 }
 \details{
 \code{type = "stdio"} (the default) is for a client that starts this process.

@@ -25,10 +25,10 @@ test_that("nfhs5_build stops before it reads data if the peak is more than max_m
 test_that(".rows_per_chunk trades rows against columns to hold a cell budget", {
   expect_equal(.rows_per_chunk(2272L, 50000L, 100e6), 5501L)
   expect_equal(.rows_per_chunk(181L, 50000L, 100e6), 50000L)
-  # No minimum row count: a very wide table obeys the byte budget accurately
+  # no minimum row count: a very wide table obeys the byte budget
   expect_equal(.rows_per_chunk(1e6, 50000L, 100e6), 12L)
 
-  # One budget sets the limit for the R chunk and for the Parquet row group from it.
+  # one budget limits the R chunk and the Parquet row group
   for (n_cols in c(3L, 181L, 967L, 2272L, 6482L)) {
     expect_lte(.rows_per_chunk(n_cols, 50000L, 100e6) * n_cols * 8, 100e6)
     expect_gte(.rows_per_chunk(n_cols, 50000L, 100e6), 1L)
@@ -94,7 +94,7 @@ test_that("nfhs5 upholds <8GB RAM promise: multi-chunk build, lazy queries, and 
   expect_lte(.parse_bytes(formals(nfhs5_connect)$memory_limit), 2e9)
   expect_lte(.build_peak_bytes(formals(nfhs5_build)$chunk_bytes, formals(nfhs5_build)$memory_limit), 6e9)
 
-  # Multi-chunk streaming build (23 rows in chunks of 5 -> 5 chunks) preserves exact data
+  # 23 rows in chunks of 5
   root <- withr::local_tempdir()
   out <- withr::local_tempdir()
   n <- 23L
@@ -118,7 +118,7 @@ test_that("nfhs5 upholds <8GB RAM promise: multi-chunk build, lazy queries, and 
   haven::write_dta(ind, file.path(root, "IAIR7EFL.DTA"))
   suppressMessages(nfhs5_build(root, out, tables = "individual", chunk_size = 5L, memory_limit = "128MB", threads = 1L))
 
-  # Tight 64MB RAM cap with spill directory: lazy tbls stay lazy and in-DuckDB summaries succeed
+  # 64MB cap with a spill directory
   spill <- withr::local_tempdir()
   con <- suppressMessages(nfhs5_connect(out, memory_limit = "64MB", temp_directory = spill, threads = 1L))
   expect_s3_class(nfhs5_table(con, "individual"), "tbl_lazy")
@@ -134,7 +134,7 @@ test_that("nfhs5 upholds <8GB RAM promise: multi-chunk build, lazy queries, and 
   expect_equal(nat$n, n)
   expect_equal(nat$value, mean(ind$v313 == 3) * 100, tolerance = 1e-6)
 
-  # Larger 5,000-row table under 64MB RAM cap (out-of-core aggregation & sorting)
+  # out-of-core aggregation and sort under a 64MB cap
   big_dir <- withr::local_tempdir()
   con0 <- DBI::dbConnect(duckdb::duckdb(), dbdir = ":memory:")
   DBI::dbExecute(con0, sprintf(

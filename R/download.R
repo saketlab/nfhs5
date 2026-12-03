@@ -59,7 +59,6 @@ nfhs5_download <- function(dest, tables = NULL, email = NULL, password = NULL, p
   tables <- rlang::arg_match(tables, names(.NFHS5_DTA_RELPATHS), multiple = TRUE)
   dir.create(dest, recursive = TRUE, showWarnings = FALSE)
   dest <- normalizePath(dest)
-  # Do not download again the tables that are already in dest
   get <- tables[!file.exists(.nfhs5_find_dta(dest)[tables])]
   if (length(get) == 0) {
     cli::cli_inform("All {length(tables)} table{?s} {?is/are} already in {.path {dest}}.")
@@ -75,13 +74,9 @@ nfhs5_download <- function(dest, tables = NULL, email = NULL, password = NULL, p
   # The large files need more time than the R default of 60 seconds
   rlang::local_options(timeout = max(3600, getOption("timeout")))
   # rdhs reads the password from RDHS_USER_PASS
-  old_pass <- Sys.getenv("RDHS_USER_PASS", NA)
-  Sys.setenv(RDHS_USER_PASS = login$DHS_PASSWORD)
-  on.exit(if (is.na(old_pass)) Sys.unsetenv("RDHS_USER_PASS") else Sys.setenv(RDHS_USER_PASS = old_pass), add = TRUE)
+  .local_envvar("RDHS_USER_PASS", login$DHS_PASSWORD)
 
-  # A config file in tempdir() keeps the password out of the project, and
-  # rdhs does not ask for permission to write to the user directory.
-  # rdhs also adds the config to a .gitignore in the working directory.
+  # config in tempdir(): rdhs otherwise writes to the user dir and edits the project .gitignore
   rdhs_dir <- file.path(tempdir(), "rdhs")
   dir.create(rdhs_dir, showWarnings = FALSE)
   config <- file.path(rdhs_dir, "rdhs.json")
@@ -93,7 +88,7 @@ nfhs5_download <- function(dest, tables = NULL, email = NULL, password = NULL, p
     email = login$DHS_EMAIL, project = project, cache_path = rdhs_dir,
     config_path = config, global = FALSE, verbose_setup = FALSE
   )
-  # clear_cache: the zips are deleted after unzip, thus do not use old paths
+  # clear_cache: unzip deletes the zips, so cached paths are stale
   paths <- rdhs::get_datasets(zips,
     download_option = "zip",
     output_dir_root = rdhs_dir, clear_cache = TRUE
@@ -113,7 +108,7 @@ nfhs5_download <- function(dest, tables = NULL, email = NULL, password = NULL, p
   typed <- attr(login, "typed")
   if (any(ok[get]) && length(typed) && .nfhs5_can_prompt() &&
     .nfhs5_yes(sprintf("Save your DHS login in %s? [y/N] ", .nfhs5_dhsrc_path()))) {
-    # Also save a project that the login found, then later runs do not look for it
+    # save a discovered project so later runs skip the lookup
     .nfhs5_save_dhsrc(c(login[typed], if (found_project) list(DHS_PROJECT = project)))
   }
   cli::cli_inform("{sum(ok)} of {length(tables)} table{?s} {?is/are} in {.path {dest}}.")
@@ -403,9 +398,8 @@ nfhs5_questionnaire_urls <- function() {
 #'   invisibly.
 #' @seealso [nfhs5_questionnaire_urls()], [nfhs5_questions()]
 #' @examples
-#' \dontrun{
-#' nfhs5_download_questionnaires("~/docs/nfhs5")
-#' nfhs5_download_questionnaires("~/docs/nfhs5", forms = c("questionnaires_vol2", "factsheet"))
+#' \donttest{
+#' nfhs5_download_questionnaires(tempdir(), forms = "factsheet")
 #' }
 #' @export
 nfhs5_download_questionnaires <- function(dest, forms = NULL, overwrite = FALSE) {
@@ -470,8 +464,8 @@ nfhs5_download_questionnaires <- function(dest, forms = NULL, overwrite = FALSE)
 #' @seealso [nfhs5_download_questionnaires()], [nfhs5_factsheet()],
 #'   [nfhs5_factsheet_indicators()]
 #' @examples
-#' \dontrun{
-#' nfhs5_download_factsheet("~/docs/nfhs5")
+#' \donttest{
+#' nfhs5_download_factsheet(tempdir())
 #' }
 #' @export
 nfhs5_download_factsheet <- function(dest, overwrite = FALSE) {
@@ -540,7 +534,7 @@ nfhs5_download_factsheet <- function(dest, overwrite = FALSE) {
   NULL
 }
 
-# Adds or replaces the values in the login file. Only the user can read it.
+# user-only permissions
 .nfhs5_save_dhsrc <- function(values) {
   path <- .nfhs5_dhsrc_path()
   dir.create(dirname(path), recursive = TRUE, showWarnings = FALSE)
@@ -551,9 +545,7 @@ nfhs5_download_factsheet <- function(dest, overwrite = FALSE) {
   cli::cli_inform("Saved your DHS login in {.path {path}}.")
 }
 
-# getPass hides the password in R and in a terminal. readline() does not
-# operate in Rscript, thus read the terminal directly for other values.
-# arg names the argument that replaces the prompt; a session without a user stops here
+# readline() fails under Rscript, so read the terminal directly
 .nfhs5_ask <- function(prompt, secret = FALSE, arg = "the value") {
   if (!.nfhs5_can_prompt()) {
     cli::cli_abort(c(
@@ -582,8 +574,7 @@ nfhs5_download_factsheet <- function(dest, overwrite = FALSE) {
   .nfhs5_parse_dhs_projects(httr::content(resp, "text", encoding = "UTF-8"))
 }
 
-# Logs in to the DHS website and returns the name of the only project of
-# the account. The login page shows each project as an <option> of a list.
+# each project is an <option> on the DHS login page
 #' @keywords internal
 #' @noRd
 .nfhs5_dhs_project <- function(email, password) {
@@ -612,8 +603,7 @@ nfhs5_download_factsheet <- function(dest, overwrite = FALSE) {
   gsub("&amp;", "&", x, fixed = TRUE)
 }
 
-# The project names in the HTML of the login page. The page shows long
-# names cut short with "...". rdhs matches only the first 30 characters.
+# long names end in ...; rdhs matches only the first 30 characters
 .nfhs5_parse_dhs_projects <- function(html) {
   opts <- regmatches(html, gregexpr('<option value="[0-9]+"[^>]*>[^<]*', html))[[1]]
   projects <- unique(trimws(sub("\\.\\.\\.$", "", .nfhs5_unescape_html(sub(".*>", "", opts)))))

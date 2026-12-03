@@ -1,11 +1,11 @@
-# Aggregate-only MCP tools. Each tool collects a summary, never respondent rows.
+# MCP tools return aggregates only
 
 
-# PSU/stratum codes are near-unique; cell suppression cannot hide them
+# PSU and stratum codes are near-unique; suppression cannot hide them
 .NFHS5_MCP_BLOCKED_VARS <- unique(c(
-  "caseid", "hhid", "mcaseid", "hvidx",
+  unlist(.NFHS5_ID_COLS, use.names = FALSE),
   unlist(lapply(.NFHS5_DESIGN, `[`, c("weight", "psu", "strata", "sweight")), use.names = FALSE),
-  "d005", "sd005", "sdweight", "hv028", "shmweight"
+  "d005", "sd005", "sdweight", "hv028", "shmweight", "san005", "sas005", "nsan005", "v021", "mv021", "whhid"
 ))
 
 
@@ -14,7 +14,7 @@
 }
 
 
-# decode_vars have a small number of values, thus groups on them are safe. A group on a z-score can have one respondent.
+# only low-cardinality decode_vars are safe groups; a z-score group can hold one respondent
 .nfhs5_mcp_domain_vars <- function(domain, field) {
   setdiff(NFHS5_DOMAINS[[domain]][[field]], .NFHS5_MCP_BLOCKED_VARS)
 }
@@ -40,12 +40,8 @@
 
 .nfhs5_mcp_design <- function(domain) .nfhs5_domain_design(NFHS5_DOMAINS[[domain]])
 
-# the domain weight, or the recode weight when the view lacks it
-.nfhs5_mcp_weight <- function(lazy, domain) {
-  w <- .nfhs5_mcp_design(domain)[["weight"]]
-  if (w %in% colnames(lazy)) w else .NFHS5_DESIGN[[NFHS5_DOMAINS[[domain]]$design]][["weight"]]
-}
 
+# the state column for a district group, so suppression works in each state
 .nfhs5_mcp_parent <- function(group_var, domain) {
   if (is.null(group_var)) {
     return(NULL)
@@ -55,7 +51,7 @@
 }
 
 
-# Domain rows after the checks, the state filter and the groups. A district group also has its state group.
+# domain rows after checks, state filter and groups; a district group also groups by state
 .nfhs5_mcp_query <- function(con, domain, vars, group_var = NULL, state_code = NULL, weighted = FALSE) {
   .check_domain(domain, hint = "Use {.fn nfhs5_mcp_list_domains} first.")
   for (v in vars) .nfhs5_mcp_check_var(domain, v)
@@ -63,33 +59,33 @@
 
   d <- .nfhs5_mcp_design(domain)
   lazy <- nfhs5_domain(con, domain, decode = FALSE)
-  wt_col <- if (weighted) .nfhs5_mcp_weight(lazy, domain)
+  wt_col <- if (weighted) d[["weight"]]
   for (v in c(vars, wt_col)) lazy <- dplyr::filter(lazy, !is.na(.data[[v]]))
-  # NULL, NA and "" all mean no state filter. Different clients send different values.
+  # clients send NULL, NA or empty for no state filter
   if (length(state_code) == 1 && !is.na(state_code) && nzchar(state_code)) {
     lazy <- dplyr::filter(lazy, .data[[d[["state"]]]] == !!as.numeric(state_code))
   }
   if (!is.null(group_var)) {
     lazy <- dplyr::group_by(lazy, dplyr::across(dplyr::all_of(c(.nfhs5_mcp_parent(group_var, domain), group_var))))
   }
+  attr(lazy, "nfhs5_wt") <- wt_col
   lazy
 }
 
 
-# n counts rows, n_people counts respondents. They are different only on one-to-many views.
+# n counts rows, n_people respondents; they differ on one-to-many views
 .nfhs5_mcp_summarise <- function(lazy, domain, ...) {
   spec <- NFHS5_DOMAINS[[domain]]
   id_col <- .NFHS5_ID_COLS[[spec$design]]
-  # a recode view has one row per respondent
-  one_to_one <- spec$view == spec$design
+  one_to_one <- spec$view %in% names(.NFHS5_DESIGN)
   people <- if (one_to_one) quote(dplyr::n()) else rlang::expr(dplyr::n_distinct(.data[[!!id_col]]))
   dplyr::summarise(lazy, n = dplyr::n(), n_people = !!people, ..., .groups = "drop")
 }
 
 
-# All aggregates go through this function, thus suppression always applies.
-# The total without groups can recover a lone suppressed row. Thus, also suppress the next smallest row.
-# With a parent column, do this in each parent: the state total can recover the one hidden district of a state.
+# every aggregate passes here, so suppression always applies
+# hide a second cell, or the total gives back the first
+# with a parent column, do this in each parent: the state total gives back a lone hidden district
 .nfhs5_mcp_finish <- function(agg, stat_cols, group_var = NULL, extra_small = NULL, domain = NULL) {
   df <- dplyr::collect(agg)
   min_n <- .nfhs5_mcp_min_cell_n()
@@ -237,13 +233,13 @@ nfhs5_mcp_list_states <- function() {
 #' nfhs5_disconnect(con)
 nfhs5_mcp_summary_stats <- function(con, domain, outcome_var, group_var = NULL, state_code = NULL) {
   lazy <- .nfhs5_mcp_query(con, domain, outcome_var, group_var, state_code, weighted = TRUE)
-  wt <- .nfhs5_mcp_weight(lazy, domain)
+  wt <- attr(lazy, "nfhs5_wt")
   agg <- .nfhs5_mcp_summarise(
     lazy, domain,
     mean_unweighted = mean(.data[[outcome_var]], na.rm = TRUE),
     mean_weighted = sum(.data[[outcome_var]] * .data[[wt]], na.rm = TRUE) / sum(.data[[wt]], na.rm = TRUE)
   )
-  # Here n is the number of respondents. Thus, a one-to-many view cannot make it larger
+  # n counts respondents so one-to-many views cannot inflate it
   agg <- dplyr::mutate(agg, n = .data$n_people)
   .nfhs5_mcp_finish(agg, c("mean_unweighted", "mean_weighted"), group_var, domain = domain)
 }
@@ -275,7 +271,7 @@ nfhs5_mcp_summary_stats <- function(con, domain, outcome_var, group_var = NULL, 
 #'   scores, use a threshold (`"lt"`/`"gte"`/...).
 #' @param op One of `"eq"`, `"lt"`, `"lte"`, `"gt"`, `"gte"`, `"in"`.
 #' @param value For `"in"`, a comma-separated list of codes (for example
-#'   `"1,2,3"`). For other operators, a single numeric value.
+#'   `"1,2,3"`). For other operators, a single numeric value, rounded to 2 significant digits. Percentages are rounded to 1 decimal. Thus, two near thresholds cannot isolate a small group.
 #'
 #' @return Data frame: `group_var` column (if given), `n`, `pct_unweighted`,
 #'   `pct_weighted`, `note`.
@@ -289,7 +285,7 @@ nfhs5_mcp_proportion <- function(con, domain, var, op = c("eq", "lt", "lte", "gt
                                  value, group_var = NULL, state_code = NULL) {
   op <- match.arg(op)
   lazy <- .nfhs5_mcp_query(con, domain, var, group_var, state_code, weighted = TRUE)
-  wt <- .nfhs5_mcp_weight(lazy, domain)
+  wt <- attr(lazy, "nfhs5_wt")
   if (op == "eq" && !var %in% .nfhs5_mcp_domain_vars(domain, "decode_vars")) {
     cli::cli_abort(c(
       "x" = "{.code op = \"eq\"} is not permitted on {.val {var}}: it is not a coded/categorical variable.",
@@ -303,9 +299,10 @@ nfhs5_mcp_proportion <- function(con, domain, var, op = c("eq", "lt", "lte", "gt
   if (op == "in") {
     lazy <- dplyr::mutate(lazy, .match = .data$.value %in% !!.nfhs5_mcp_parse_codes(value))
   } else {
-    # Inject the operator as a symbol. dbplyr translates a function by its name, not by a bound value
+    # inject as a symbol; dbplyr translates functions by name
     op_symbol <- c(eq = "==", lt = "<", lte = "<=", gt = ">", gte = ">=")[[op]]
-    expr <- rlang::call2(op_symbol, quote(.value), as.numeric(value))
+    # ponytail: coarse threshold and rounded pct limit differencing; use fixed bins if that is not enough
+    expr <- rlang::call2(op_symbol, quote(.value), signif(as.numeric(value), 2))
     lazy <- dplyr::mutate(lazy, .match = !!expr)
   }
   # DuckDB does not multiply a BOOLEAN by the weight directly
@@ -320,6 +317,8 @@ nfhs5_mcp_proportion <- function(con, domain, var, op = c("eq", "lt", "lte", "gt
   rare_side <- function(df) pmin(df$n_match, df$n - df$n_match) < .nfhs5_mcp_min_cell_n()
   result <- .nfhs5_mcp_finish(agg, c("pct_unweighted", "pct_weighted"), group_var, rare_side, domain = domain)
   result$n_match <- NULL # only for suppression
+  result$pct_unweighted <- round(result$pct_unweighted, 1)
+  result$pct_weighted <- round(result$pct_weighted, 1)
   result
 }
 
@@ -352,14 +351,15 @@ nfhs5_mcp_correlation <- function(con, domain, var_x, var_y, state_code = NULL) 
 
 #' Start the NFHS-5 MCP summary-statistics server
 #'
-#' The server exposes read-only, aggregate-only MCP tools with cell-size
-#' suppression (refer to `?nfhs5_mcp_summary_stats`): `get_state` (server
-#' readiness and suppression settings via [nfhs5_state()]),
+#' The server exposes only read-only, aggregate-only MCP tools: `get_state`
+#' (server readiness and suppression configuration via [nfhs5_state()]),
 #' [nfhs5_mcp_list_domains()], [nfhs5_mcp_list_variables()],
 #' [nfhs5_mcp_list_states()], [nfhs5_mcp_summary_stats()],
-#' [nfhs5_mcp_proportion()], and [nfhs5_mcp_correlation()]. `session_tools` is
-#' always off, thus the built-in `mcptools` tools that run R code are not
-#' available.
+#' [nfhs5_mcp_proportion()], and [nfhs5_mcp_correlation()]. All of them are
+#' aggregate-only, with cell-size suppression (refer to
+#' `?nfhs5_mcp_summary_stats`). `session_tools` is always off, thus the server
+#' never gives the built-in `mcptools` tools that run arbitrary R code in a
+#' live session.
 #'
 #' `type = "stdio"` (the default) is for a client that starts this process.
 #' Add this to `claude_desktop_config.json` / `claude mcp add`:
@@ -396,7 +396,7 @@ nfhs5_mcp_correlation <- function(con, domain, var_x, var_y, state_code = NULL) 
 #' nfhs5_mcp_server(data_dir = "~/data/nfhs5")
 #' }
 nfhs5_mcp_server <- function(data_dir = Sys.getenv("NFHS5_MCP_DATA_DIR", unset = NA),
-                             min_cell_n = 25L,
+                             min_cell_n = .nfhs5_mcp_min_cell_n(),
                              type = c("stdio", "http"),
                              host = "127.0.0.1",
                              port = as.integer(Sys.getenv("MCPTOOLS_PORT", "8090"))) {
@@ -411,17 +411,9 @@ nfhs5_mcp_server <- function(data_dir = Sys.getenv("NFHS5_MCP_DATA_DIR", unset =
   }
   min_cell_n <- .check_count(min_cell_n, "min_cell_n")
 
-  # tools.R reads both values. on.exit() restores them when the server stops
-  old_dir <- Sys.getenv("NFHS5_MCP_DATA_DIR", unset = NA)
-  Sys.setenv(NFHS5_MCP_DATA_DIR = data_dir)
-  old_opt <- options(nfhs5.mcp.min_cell_n = min_cell_n)
-  on.exit(
-    {
-      options(old_opt)
-      if (is.na(old_dir)) Sys.unsetenv("NFHS5_MCP_DATA_DIR") else Sys.setenv(NFHS5_MCP_DATA_DIR = old_dir)
-    },
-    add = TRUE
-  )
+  # tools.R reads both
+  .local_envvar("NFHS5_MCP_DATA_DIR", data_dir)
+  rlang::local_options(nfhs5.mcp.min_cell_n = min_cell_n)
 
   mcptools::mcp_server(
     tools = system.file("mcp", "tools.R", package = "nfhs5"),

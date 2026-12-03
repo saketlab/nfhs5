@@ -111,13 +111,12 @@ nfhs5_factsheet <- function(con, level = c("state", "district"), indicators = NU
 }
 
 
-# one scan for each table. Each indicator is a column, with NA outside its population.
-# The sums of the (area, residence) cells give India, states and districts.
+# one scan per table; each indicator is a column, NA outside its population
+# sums of the (area, residence) cells give India, states and districts
 .nfhs5_fs_compute <- function(defs, con, level) {
   area <- if (level == "state") "v024" else "sdist"
   keys <- c(if (level == "district") "v024", area, "res")
-  # The translation of the expressions to SQL uses more time than the query. The SQL depends only on
-  # the definitions, the level and the source, thus one translation serves all connections of the session.
+  # translation to SQL costs more than the query; the SQL depends only on defs, level and source
   table <- .NFHS5_FS_RECODES[[defs[[1]]$recode]][["table"]]
   src <- dbplyr::sql_render(.nfhs5_fs_source(con, table), con)
   key <- paste(level, paste(sort(names(defs)), collapse = ","), src)
@@ -174,7 +173,7 @@ nfhs5_factsheet <- function(con, level = c("state", "district"), indicators = NU
     }
   }
 
-  # India uses the national weight. States and districts use the state weight.
+  # India uses the national weight, states and districts the state weight
   stats <- list()
   for (id in names(defs)) {
     d <- defs[[id]]
@@ -204,7 +203,7 @@ nfhs5_factsheet <- function(con, level = c("state", "district"), indicators = NU
 }
 
 
-# measured men, joined to their interview. Deaths come unnested from sh91_1 ... sh91_5.
+# measured men joined to their interview; deaths unnested from sh91_1 ... sh91_5
 .nfhs5_fs_source <- function(con, table) {
   if (table == "men_measured") {
     w <- unname(.NFHS5_FS_RECODES$menb[c("w", "ws")])

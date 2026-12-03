@@ -69,10 +69,10 @@ main <- function(args) {
   } else if (cmd == "factsheet") {
     nfhs5::nfhs5_download_factsheet(a$pos[2])
   } else {
-    if (cmd %in% c("download", "setup")) {
-      do.call(nfhs5::nfhs5_download, c(list(a$pos[2], tables = tables), a$opt[setdiff(names(a$opt), "tables")]))
-    }
-    if (cmd %in% c("build", "setup")) nfhs5::nfhs5_build(a$pos[2], a$pos[3], tables = tables)
+    login <- a$opt[setdiff(names(a$opt), "tables")]
+    if (cmd == "download") do.call(nfhs5::nfhs5_download, c(list(a$pos[2], tables = tables), login))
+    if (cmd == "setup") do.call(nfhs5::nfhs5_setup, c(list(a$pos[2], a$pos[3], tables = tables), login))
+    if (cmd == "build") nfhs5::nfhs5_build(a$pos[2], a$pos[3], tables = tables)
     if (cmd != "download") nfhs5::nfhs5_status(a$pos[n_dirs + 1])
   }
   cli::cli_rule()
