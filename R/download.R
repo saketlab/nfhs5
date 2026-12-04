@@ -398,7 +398,7 @@ nfhs5_questionnaire_urls <- function() {
 #'   invisibly.
 #' @seealso [nfhs5_questionnaire_urls()], [nfhs5_questions()]
 #' @examples
-#' \donttest{
+#' \dontrun{
 #' nfhs5_download_questionnaires(tempdir(), forms = "factsheet")
 #' }
 #' @export
@@ -464,7 +464,7 @@ nfhs5_download_questionnaires <- function(dest, forms = NULL, overwrite = FALSE)
 #' @seealso [nfhs5_download_questionnaires()], [nfhs5_factsheet()],
 #'   [nfhs5_factsheet_indicators()]
 #' @examples
-#' \donttest{
+#' \dontrun{
 #' nfhs5_download_factsheet(tempdir())
 #' }
 #' @export

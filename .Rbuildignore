@@ -34,3 +34,4 @@
 ^\.quarto$
 ^vignettes/.*_(files|cache)$
 ^vignettes/figure$
+^LICENSE\.md$
