@@ -20,8 +20,6 @@ jobs:
       fail-fast: false
       matrix:
         config:
-          - {os: macos-latest,   r: 'release'}
-          - {os: windows-latest, r: 'release'}
           - {os: blacksmith-4vcpu-ubuntu-2404, r: 'devel', http-user-agent: 'release'}
           - {os: blacksmith-4vcpu-ubuntu-2404, r: 'release'}
           - {os: blacksmith-4vcpu-ubuntu-2404, r: 'oldrel-1'}
