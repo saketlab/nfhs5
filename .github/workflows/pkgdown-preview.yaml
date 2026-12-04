@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   preview:
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     concurrency:
       group: preview-pr-${{ github.event.number }}
       cancel-in-progress: true
@@ -80,7 +80,7 @@ jobs:
 
   cleanup:
     if: github.event.action == 'closed'
-    runs-on: ubuntu-latest
+    runs-on: blacksmith-4vcpu-ubuntu-2404
     steps:
       - name: Remove preview
         uses: appleboy/ssh-action@v1.0.3
