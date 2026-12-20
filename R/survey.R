@@ -10,7 +10,7 @@
 #' * `mv005`/`mv021`/`mv022` for the men's recode.
 #' * `hv005`/`hv021`/`hv022` for the household and household member recodes.
 #' * `weight`/`psu_pooled`/`strata_pooled` for pooled multi-round data of
-#'   class `"nfhs_pooled"` from `bharatversh::bharatversh_nfhs_pool()`. These
+#'   class `"nfhs_pooled"` from `bharatverse::pool_nfhs()`. These
 #'   weights are already divided by 1e6.
 #'
 #' All [nfhs5_domain()] results include the design columns for their recode.
@@ -35,7 +35,7 @@
 #' @param df A collected data frame with `v005`/`v021`/`v022` (individual
 #'   recode), `mv005`/`mv021`/`mv022` (men's recode), `hv005`/`hv021`/`hv022`
 #'   (household / household member recode), or pooled columns from
-#'   `bharatversh::bharatversh_nfhs_pool()`. Usually the result of [nfhs5_domain()] or [nfhs5_table()],
+#'   `bharatverse::pool_nfhs()`. Usually the result of [nfhs5_domain()] or [nfhs5_table()],
 #'   then [dplyr::collect()].
 #' @param weight Optional weight column to use instead of the national weight
 #'   of the recode. Examples: `"d005"` for the domestic violence module,
@@ -85,7 +85,7 @@ nfhs5_svydesign <- function(df, weight = NULL) {
     cli::cli_abort(c(
       "x" = "{.arg df} has no complete set of design columns.",
       "i" = "Individual: {.val {sets$individual}}. Men: {.val {sets$men}}. Household: {.val {sets$household}}.",
-      "i" = "Pooled data from {.fn bharatversh::bharatversh_nfhs_pool} uses {.val {c('weight', 'psu_pooled', 'strata_pooled')}}.",
+      "i" = "Pooled data from {.fn bharatverse::pool_nfhs} uses {.val {c('weight', 'psu_pooled', 'strata_pooled')}}.",
       "i" = "All {.fn nfhs5_domain} results include the design columns for their recode."
     ))
   }

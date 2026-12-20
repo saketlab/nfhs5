@@ -39,6 +39,11 @@ one-to-many view (\code{nutrition}, \code{births}: more than one child or birth 
 each mother). In these domains, a count of rows can let a small cell pass.
 }
 \details{
+For a variable that is not \code{groupable}, the function leaves out the DHS
+special codes (for example 9998, "flagged cases"): labelled values of 90
+or more. The same rule applies to \code{\link[=nfhs5_mcp_proportion]{nfhs5_mcp_proportion()}} and
+\code{\link[=nfhs5_mcp_correlation]{nfhs5_mcp_correlation()}}.
+
 The function suppresses cells with less than
 \code{\link[=options]{getOption("nfhs5.mcp.min_cell_n")}} respondents (default 25).
 A call without \code{group_var} gives the population total. A subtraction of

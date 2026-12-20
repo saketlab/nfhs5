@@ -20,8 +20,8 @@ label), \code{region}, \code{residence}, \code{weight} (already divided by \code
 \description{
 Returns one domain with the column names and 0/1 coding that
 \code{nfhs1_harmonize()} to \code{nfhs5_harmonize()} share. The cross-round
-functions in the \code{bharatversh} package (\code{bharatversh_nfhs_pool()},
-\code{bharatversh_nfhs_compare()}) call it for each round.
+functions in the \code{bharatverse} package (\code{pool_nfhs()},
+\code{compare_nfhs()}) call it for each round.
 }
 \examples{
 \dontshow{if (!is.null(getOption("nfhs5.data_dir"))) withAutoprint(\{ # examplesIf}

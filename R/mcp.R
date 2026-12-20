@@ -61,6 +61,11 @@
   lazy <- nfhs5_domain(con, domain, decode = FALSE)
   wt_col <- if (weighted) d[["weight"]]
   for (v in c(vars, wt_col)) lazy <- dplyr::filter(lazy, !is.na(.data[[v]]))
+  # the cutoff comes only from the labels: a cutoff for each state lets a subtraction recover a cell
+  for (v in setdiff(vars, NFHS5_DOMAINS[[domain]]$decode_vars)) {
+    special <- Filter(function(x) x >= 90, .nfhs5_label_codes(con, v))
+    if (length(special)) lazy <- dplyr::filter(lazy, .data[[v]] < !!min(special))
+  }
   # clients send NULL, NA or empty for no state filter
   if (length(state_code) == 1 && !is.na(state_code) && nzchar(state_code)) {
     lazy <- dplyr::filter(lazy, .data[[d[["state"]]]] == !!as.numeric(state_code))
@@ -201,6 +206,11 @@ nfhs5_mcp_list_states <- function() {
 #' distinct respondents (`n_distinct(caseid)`), not rows. Some domains use a
 #' one-to-many view (`nutrition`, `births`: more than one child or birth for
 #' each mother). In these domains, a count of rows can let a small cell pass.
+#'
+#' For a variable that is not `groupable`, the function leaves out the DHS
+#' special codes (for example 9998, "flagged cases"): labelled values of 90
+#' or more. The same rule applies to [nfhs5_mcp_proportion()] and
+#' [nfhs5_mcp_correlation()].
 #'
 #' The function suppresses cells with less than
 #' [`getOption("nfhs5.mcp.min_cell_n")`][options] respondents (default 25).

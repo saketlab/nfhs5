@@ -8,7 +8,7 @@ template:
   light-switch: true
   preset: default
   bslib:
-    primary: "#c07828"
+    primary: "#1476DC"
     secondary: "#6b7689"
     body-bg: "#f8f7f9"
     body-color: "#171923"
@@ -34,7 +34,7 @@ template:
           document.documentElement.setAttribute('data-bs-theme', stored);
         })();
       </script>
-      <meta name="keywords" content="NFHS-5, India, National Family Health Survey, R package, DHS microdata, DuckDB, Parquet, 8GB RAM, survey weights, fact sheet reproduction, health data, demographic analysis">
+      <meta name="keywords" content="NFHS-5, India, National Family Health Survey, R package, DHS microdata, DuckDB, Parquet, survey weights, fact sheet reproduction, health data, demographic analysis">
       <meta name="author" content="Saket Choudhary">
       <meta name="robots" content="index, follow">
       <meta name="googlebot" content="index, follow">
@@ -64,7 +64,7 @@ template:
           "price": "0",
           "priceCurrency": "USD"
         },
-        "description": "R package for laptop-safe (<8GB RAM) queries on NFHS-5 (National Family Health Survey, Round 5, 2019-21) unit-level microdata in Parquet files with DuckDB. Covers 707 districts and 36 states/UTs of India, reproduces official fact sheets, and interoperates with nfhs1-nfhs4 and lasi.",
+        "description": "R package for queries on NFHS-5 (National Family Health Survey, Round 5, 2019-21) unit-level microdata in Parquet files with DuckDB. Covers 707 districts and 36 states/UTs of India, reproduces official fact sheets, and gives harmonized rows for cross-round pooling with bharatverse.",
         "author": {
           "@type": "Person",
           "name": "Saket Choudhary",
@@ -89,10 +89,8 @@ home:
     discovery, label decoding and maps.
 
   links:
-  - text: Browse source code
-    href: https://github.com/saketlab/nfhs5
-  - text: Report a bug
-    href: https://github.com/saketlab/nfhs5/issues
+  - text: Compare with other surveys (bharatverse)
+    href: https://bharatverse.saketlab.org
 
 navbar:
   structure:
@@ -169,6 +167,7 @@ reference:
   - nfhs5_connect
   - nfhs5_disconnect
   - nfhs5_install_cli
+  - nfhs5_cli_path
 
 - title: "Data Access"
   desc: "Get data from tables and ready-made analysis domains"
@@ -182,7 +181,7 @@ reference:
   - nfhs5_cross
 
 - title: "Cross-Round Rows"
-  desc: "Harmonized rows that the bharatversh package pools across NFHS rounds"
+  desc: "Harmonized rows that the bharatverse package pools across NFHS rounds"
   contents:
   - nfhs5_harmonize
 

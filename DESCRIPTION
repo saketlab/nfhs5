@@ -17,7 +17,8 @@ BugReports: https://github.com/saketlab/nfhs5/issues
 Depends:
     R (>= 4.1.0)
 Imports:
-    cli,
+    cli (>= 3.1.0),
+    jsonlite,
     DBI,
     dbplyr (>= 2.4.0),
     dplyr (>= 1.1.0),
@@ -46,7 +47,7 @@ Suggests:
     withr
 VignetteBuilder: 
     knitr
-Config/roxygen2/version: 8.1.1
+Config/roxygen2/version: 8.1.2
 Config/testthat/edition: 3
 Encoding: UTF-8
 Language: en-US

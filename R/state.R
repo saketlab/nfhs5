@@ -89,10 +89,12 @@
 
 .nfhs5_built_state <- function(data_dir) {
   expected <- names(.NFHS5_DTA_RELPATHS)
-  none <- function(dir) list(
-    dir = dir, state = "missing", tables = character(), missing_tables = expected,
-    labels_ok = FALSE, tagged_na_tables = character(), uncommitted_tables = character()
-  )
+  none <- function(dir) {
+    list(
+      dir = dir, state = "missing", tables = character(), missing_tables = expected,
+      labels_ok = FALSE, tagged_na_tables = character(), uncommitted_tables = character()
+    )
+  }
   if (!.is_scalar_string(data_dir)) {
     return(none(NULL))
   }
@@ -111,7 +113,7 @@
   if (file.exists(labels_db)) {
     probe <- tryCatch(
       {
-        c0 <- DBI::dbConnect(duckdb::duckdb(), dbdir = labels_db, read_only = TRUE)
+        c0 <- DBI::dbConnect(.duckdb_drv(), dbdir = labels_db, read_only = TRUE)
         on.exit(DBI::dbDisconnect(c0, shutdown = TRUE), add = TRUE)
         q <- function(tbl, sql) if (DBI::dbExistsTable(c0, tbl)) DBI::dbGetQuery(c0, sql)$table_name else character()
         list(
@@ -142,10 +144,12 @@
 
 
 .nfhs5_con_state <- function(con) {
-  none <- function(state) list(
-    state = state, valid = FALSE, labels_ok = FALSE,
-    tables = character(), views = character(), memory_limit = NA_character_
-  )
+  none <- function(state) {
+    list(
+      state = state, valid = FALSE, labels_ok = FALSE,
+      tables = character(), views = character(), memory_limit = NA_character_
+    )
+  }
   if (is.null(con)) {
     return(none("none"))
   }
@@ -313,33 +317,69 @@ nfhs5_state <- function(data_dir = getOption("nfhs5.data_dir"),
 }
 
 
+.state_badge <- function(state, other = "dim") {
+  kind <- if (state %in% c("ready", "complete", "open")) {
+    "ok"
+  } else if (state %in% c("partial", "degraded")) {
+    "warn"
+  } else {
+    other
+  }
+  .nfhs5_ui_badge(state, kind)
+}
+
 #' @export
 print.nfhs5_state <- function(x, ...) {
-  cli::cat_line(sprintf(
-    "<%s_state: %s> (ready = %s, runtime = %s)",
-    x$package, x$state, x$ready, x$runtime$mode
+  ready_badge <- if (isTRUE(x$ready)) {
+    .nfhs5_ui_badge("ready", "ok")
+  } else {
+    .nfhs5_ui_badge(x$state, "warn")
+  }
+  cli::cat_line(.nfhs5_ui_banner(
+    sprintf("<%s_state: %s>", x$package, x$state),
+    paste0(ready_badge, cli::col_silver(sprintf("   runtime: %s", x$runtime$mode)))
   ))
-  cli::cat_line(sprintf(
-    "  auth:       %s (source: %s, rdhs: %s)",
-    x$auth$state, x$auth$source, if (x$auth$rdhs_installed) "installed" else "missing"
-  ))
+
+  auth_val <- paste0(
+    .state_badge(x$auth$state, "warn"),
+    cli::col_silver(sprintf(" (source: %s, rdhs: %s)", x$auth$source, if (x$auth$rdhs_installed) "installed" else "missing"))
+  )
+  labels <- "Auth"
+  values <- auth_val
+
   if (!identical(x$raw$state, "unchecked")) {
-    cli::cat_line(sprintf(
-      "  raw DTA:    %s (%d found, %d missing)",
-      x$raw$state, length(x$raw$found_tables), length(x$raw$missing_tables)
+    labels <- c(labels, "Raw DTA")
+    values <- c(values, paste0(
+      .state_badge(x$raw$state),
+      cli::col_silver(sprintf(" (%d found, %d missing)", length(x$raw$found_tables), length(x$raw$missing_tables)))
     ))
   }
-  cli::cat_line(sprintf(
-    "  built data: %s (%d table(s), labels: %s)",
-    x$built$state, length(x$built$tables), if (x$built$labels_ok) "ok" else "missing"
+
+  built_dir_txt <- if (!is.null(x$built$dir)) paste0("  ", .nfhs5_ui_shorten_home(x$built$dir)) else ""
+  labels <- c(labels, "Built data")
+  values <- c(values, paste0(
+    .state_badge(x$built$state),
+    cli::col_silver(sprintf(
+      " (%d table(s), labels: %s)%s",
+      length(x$built$tables), if (x$built$labels_ok) "ok" else "missing", built_dir_txt
+    ))
   ))
+
   if (!identical(x$connection$state, "none")) {
-    cli::cat_line(sprintf(
-      "  connection: %s (%d table(s), %d view(s), memory_limit: %s)",
-      x$connection$state, length(x$connection$tables), length(x$connection$views),
-      x$connection$memory_limit %||% "unknown"
+    labels <- c(labels, "Connection")
+    values <- c(values, paste0(
+      .state_badge(x$connection$state, "warn"),
+      cli::col_silver(sprintf(
+        " (%d table(s), %d view(s), memory_limit: %s)",
+        length(x$connection$tables), length(x$connection$views),
+        x$connection$memory_limit %||% "unknown"
+      ))
     ))
   }
-  cli::cat_line(sprintf("  next:       %s", x$next_action))
+
+  labels <- c(labels, "Next")
+  values <- c(values, x$next_action)
+
+  cli::cat_line(.nfhs5_ui_kv(labels, values))
   invisible(x)
 }

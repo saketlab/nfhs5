@@ -4,7 +4,12 @@
 \alias{nfhs5_factsheet_indicators}
 \title{NFHS-5 fact sheet indicators available in nfhs5_factsheet()}
 \usage{
-nfhs5_factsheet_indicators(topic = NULL, search = NULL)
+nfhs5_factsheet_indicators(
+  topic = NULL,
+  search = NULL,
+  fuzzy = FALSE,
+  fuzzy_threshold = 0.75
+)
 }
 \arguments{
 \item{topic}{Optional topic name (case-insensitive) to filter by, for example
@@ -12,6 +17,13 @@ nfhs5_factsheet_indicators(topic = NULL, search = NULL)
 
 \item{search}{Optional keyword (case-insensitive) to search in indicator
 \code{name}, \code{topic}, and \code{label}. Default \code{NULL} returns all indicators.}
+
+\item{fuzzy}{If \code{TRUE}, \code{search} also accepts typos and spelling variants
+(\code{"anemia"} finds \code{"anaemia"}). Adds a \code{similarity} column, sorted from
+high to low.}
+
+\item{fuzzy_threshold}{Minimum similarity score to return when \code{fuzzy = TRUE}
+(between 0 and 1). Default \code{0.75}.}
 }
 \value{
 A tibble with \code{indicator} (fact sheet number), \code{name} (the short
@@ -35,6 +47,7 @@ and \code{\link[=nfhs5_child_mortality]{nfhs5_child_mortality()}}.
 nfhs5_factsheet_indicators()
 nfhs5_factsheet_indicators(topic = "Anaemia")
 nfhs5_factsheet_indicators(search = "stunting")
+nfhs5_factsheet_indicators(search = "anemia", fuzzy = TRUE)
 }
 \seealso{
 \code{\link[=nfhs5_factsheet]{nfhs5_factsheet()}}

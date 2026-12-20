@@ -58,6 +58,16 @@
 }
 
 
+# labelled codes of a variable, in all tables
+.nfhs5_label_codes <- function(con, var) {
+  if (!.labels_available(con)) {
+    return(numeric())
+  }
+  codes <- suppressWarnings(as.numeric(.labels_rows(con, "meta_value_labels", var, select = "value")$value))
+  unique(codes[!is.na(codes)])
+}
+
+
 #' Look up the label for a variable
 #'
 #' @param con Connection from [nfhs5_connect()].

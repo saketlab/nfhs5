@@ -1,4 +1,4 @@
-# v024 codes to bharatversh names and the six NFHS regions
+# v024 codes to bharatverse names and the six NFHS regions
 .NFHS5_STATES <- data.frame(
   code = c(1:25, 27:37),
   name = c(

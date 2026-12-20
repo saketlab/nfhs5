@@ -35,3 +35,12 @@
 ^vignettes/.*_(files|cache)$
 ^vignettes/figure$
 ^LICENSE\.md$
+^\.DS_Store$
+^\.Renviron$
+^CRAN-SUBMISSION$
+^.*\.swp$
+^.*\.swo$
+^.*\.parquet$
+^.*\.duckdb.*$
+^.*\.dta$
+^.*\.DTA$

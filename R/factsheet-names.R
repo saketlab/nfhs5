@@ -91,3 +91,75 @@
   }
   NA_character_
 }
+
+.nfhs5_fs_tokenize <- function(s) {
+  toks <- unique(strsplit(gsub("[^a-z0-9]+", " ", tolower(s)), " +")[[1]])
+  toks[nzchar(toks)]
+}
+
+# similarity of each pair a[i], b[i]
+.nfhs5_fs_token_sim <- function(a, b) {
+  con <- DBI::dbConnect(.duckdb_drv())
+  on.exit(DBI::dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  duckdb::duckdb_register(con, "pairs", data.frame(i = seq_along(a), a = a, b = b))
+  DBI::dbGetQuery(con, "
+    SELECT CASE
+      WHEN a = b THEN 1
+      WHEN na >= 4 AND starts_with(b, a) THEN 0.95
+      WHEN nb >= 4 AND nb / na >= 0.7 AND starts_with(a, b) THEN 0.92
+      WHEN least(na, nb) / greatest(na, nb) < 0.45 THEN 0
+      ELSE 0.5 * jaro_winkler_similarity(a, b) + 0.5 * (1 - damerau_levenshtein(a, b) / greatest(na, nb))
+    END::DOUBLE AS sim
+    FROM (SELECT *, length(a)::DOUBLE AS na, length(b)::DOUBLE AS nb FROM pairs)
+    ORDER BY i")$sim
+}
+
+.nfhs5_fs_fuzzy_score <- function(query, names_vec, labels_vec, topics_vec) {
+  n <- length(names_vec)
+  q <- tolower(trimws(query))
+  q_toks <- .nfhs5_fs_tokenize(q)
+  if (!n || !length(q_toks)) {
+    return(numeric(n))
+  }
+  joined_q <- if (length(q_toks) > 1L) paste(q_toks, collapse = "") else NULL
+
+  nm_l <- tolower(ifelse(is.na(names_vec), "", names_vec))
+  lb_l <- tolower(ifelse(is.na(labels_vec), "", labels_vec))
+  tp_l <- tolower(ifelse(is.na(topics_vec), "", topics_vec))
+
+  prim_list <- lapply(seq_len(n), function(i) unique(c(.nfhs5_fs_tokenize(nm_l[i]), .nfhs5_fs_tokenize(lb_l[i]))))
+  tp_list <- lapply(seq_len(n), function(i) setdiff(.nfhs5_fs_tokenize(tp_l[i]), prim_list[[i]]))
+  vocab <- unique(c(unlist(prim_list, use.names = FALSE), unlist(tp_list, use.names = FALSE)))
+
+  all_q <- c(q_toks, joined_q)
+  sims <- .nfhs5_fs_token_sim(rep(all_q, each = length(vocab)), rep(vocab, length(all_q)))
+  sim <- matrix(sims, nrow = length(vocab), dimnames = list(vocab, NULL))
+
+  out <- numeric(n)
+  for (i in seq_len(n)) {
+    if (grepl(q, nm_l[i], fixed = TRUE) || grepl(q, lb_l[i], fixed = TRUE)) {
+      out[i] <- 1.0
+      next
+    }
+    if (grepl(q, tp_l[i], fixed = TRUE)) {
+      out[i] <- 0.96
+      next
+    }
+    pt <- prim_list[[i]]
+    tt <- tp_list[[i]]
+    best_for <- function(k) {
+      sm <- sim[, k]
+      b1 <- if (length(pt)) max(sm[pt]) else 0.0
+      b2 <- if (length(tt)) 0.94 * max(sm[tt]) else 0.0
+      max(b1, b2)
+    }
+    scores <- vapply(seq_along(q_toks), best_for, numeric(1))
+    out[i] <- if (length(q_toks) == 1L) {
+      scores[1]
+    } else {
+      combo <- if (min(scores) < 0.70) min(scores) else mean(scores)
+      max(combo, best_for(length(all_q)))
+    }
+  }
+  out
+}

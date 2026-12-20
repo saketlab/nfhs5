@@ -4,11 +4,13 @@
 \alias{nfhs5_install_cli}
 \title{Install the nfhs5 command-line tool}
 \usage{
-nfhs5_install_cli(dir, overwrite = FALSE)
+nfhs5_install_cli(dir = NULL, overwrite = FALSE)
 }
 \arguments{
-\item{dir}{Directory for the launcher, for example \code{"~/.local/bin"}.
-The function makes the directory if it does not exist.}
+\item{dir}{Directory for the launcher, for example \code{"~/.local/bin"}. The
+function makes the directory if it does not exist. If \code{NULL}, an
+interactive session asks before it writes to \code{"~/.local/bin"} (on Windows,
+to \code{nfhs5/bin} in \code{LOCALAPPDATA}). A script must give \code{dir}.}
 
 \item{overwrite}{If \code{TRUE}, the function replaces a launcher that is
 already in \code{dir}.}
@@ -27,9 +29,11 @@ Installation of an R package does not put a command on the \code{PATH}.
 Thus, you must do this step one time. If you install the package in a
 different R library, do this step again.
 
-The tool has these commands: \code{download}, \code{build}, \code{setup}, \code{status} and
-\code{questionnaires}. For the full list of commands and options, type
-\verb{nfhs5 help}.
+The tool has commands for discovery (\code{indicators}, \code{explain}, \code{questions},
+\code{domains}, \code{vars}, \code{labels}), quick DuckDB analysis (\code{estimate},
+\code{fertility}, \code{mortality}, \code{summary}), data management (\code{download}, \code{build},
+\code{setup}, \code{status}, \code{state}, \code{questionnaires}, \code{factsheet}), and shell
+completion (\code{completion}). For the full list, type \verb{nfhs5 help}.
 }
 \examples{
 \donttest{
@@ -37,5 +41,5 @@ nfhs5_install_cli(tempdir())
 }
 }
 \seealso{
-\code{\link[=nfhs5_download]{nfhs5_download()}}, \code{\link[=nfhs5_build]{nfhs5_build()}}
+\code{\link[=nfhs5_cli_path]{nfhs5_cli_path()}}, \code{\link[=nfhs5_download]{nfhs5_download()}}, \code{\link[=nfhs5_build]{nfhs5_build()}}
 }

@@ -123,8 +123,10 @@ home <- mark +
   theme(plot.background = element_rect(fill = blue, colour = NA), plot.margin = margin(0, 0, 0, 0))
 home_icons <- c("apple-touch-icon" = 180, "web-app-manifest-192x192" = 192, "web-app-manifest-512x512" = 512)
 for (n in names(home_icons)) {
-  ggsave(file.path(fav, paste0(n, ".png")), home, width = home_icons[[n]], height = home_icons[[n]],
-         units = "px", dpi = 72, bg = blue, device = ragg::agg_png)
+  ggsave(file.path(fav, paste0(n, ".png")), home,
+    width = home_icons[[n]], height = home_icons[[n]],
+    units = "px", dpi = 72, bg = blue, device = ragg::agg_png
+  )
 }
 manifest <- file.path(fav, "site.webmanifest")
 writeLines(gsub('(_color": ")#[0-9A-Fa-f]{6}', paste0("\\1", blue), readLines(manifest)), manifest)

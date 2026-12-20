@@ -9,6 +9,16 @@ test_that("every fact sheet indicator has a unique number, a label and a known r
   expect_true(nrow(ed) > 0 && all(ed$topic == "Education"))
   anem <- nfhs5_factsheet_indicators(search = "anaemia")
   expect_true(nrow(anem) > 0)
+
+  anem_us <- nfhs5_factsheet_indicators(search = "anemia", fuzzy = TRUE)
+  expect_true("similarity" %in% names(anem_us))
+  expect_true("anaemia_women" %in% anem_us$name)
+  expect_true(all(diff(anem_us$similarity) <= 0))
+  meas <- nfhs5_factsheet_indicators(search = "measels", fuzzy = TRUE)
+  expect_true("measles_1" %in% meas$name)
+  expect_equal(nrow(nfhs5_factsheet_indicators(search = "xyzzyfoobar", fuzzy = TRUE)), 0L)
+  expect_error(nfhs5_factsheet_indicators(search = "anemia", fuzzy = "yes"), "TRUE or FALSE")
+  expect_error(nfhs5_factsheet_indicators(search = "anemia", fuzzy = TRUE, fuzzy_threshold = 2), "between 0 and 1")
 })
 
 test_that("nfhs5_factsheet rejects indicators it does not compute", {

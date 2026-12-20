@@ -12,6 +12,12 @@ Thumbs.db
 .Renviron
 
 *.tar.gz
+*.zip
+CRAN-SUBMISSION
+
+/doc/
+/Meta/
+/inst/doc/
 
 docs/
 
@@ -22,6 +28,7 @@ docs/
 
 *.parquet
 *.duckdb
+*.duckdb.wal
 *.DTA
 *.dta
 

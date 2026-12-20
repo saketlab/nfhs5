@@ -255,3 +255,24 @@ test_that("nfhs5_mcp_correlation computes r via DuckDB's CORR(), never collectin
   expect_equal(res$n, 10L)
   expect_equal(round(res$r, 6), 1) # v458 = 2 * v191 exactly
 })
+
+
+test_that("MCP statistics leave out DHS special codes, with the same cutoff in each state", {
+  con <- .nfhs5_bare_con(
+    "SELECT 'c' || i AS caseid, 1 + i % 2 AS v024, 1 AS sdist, 1 AS v025, 1 AS v190, 1000000 AS v005,
+       i AS v021, 1 AS v022, 1 AS v106, CASE WHEN i > 16 THEN 97 ELSE i END AS v133, i AS v191
+     FROM range(1, 21) t(i)",
+    var_labels = data.frame(table_name = "individual", variable = "v133", variable_label = "education in single years"),
+    val_labels = data.frame(table_name = "individual", variable = "v133", value = 97, label = "inconsistent")
+  )
+  withr::local_options(nfhs5.mcp.min_cell_n = 1)
+  expect_warning(all <- nfhs5_mcp_summary_stats(con, "education", "v133"), "optional variables")
+  expect_equal(all$n, 16L)
+  expect_equal(c(all$mean_unweighted, all$mean_weighted), c(8.5, 8.5))
+
+  by_state <- suppressWarnings(nfhs5_mcp_summary_stats(con, "education", "v133", group_var = "v024"))
+  expect_equal(sum(by_state$n), all$n)
+
+  below <- suppressWarnings(nfhs5_mcp_proportion(con, "education", "v133", op = "lte", value = "8"))
+  expect_equal(c(below$n, below$pct_weighted), c(16, 50))
+})

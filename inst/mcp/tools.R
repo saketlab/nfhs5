@@ -40,7 +40,6 @@ list(
       "suppression threshold). Never exposes file paths or respondent records."
     )
   ),
-
   list_domains = ellmer::tool(
     function() nfhs5_mcp_list_domains(),
     name = "list_domains",
@@ -50,7 +49,6 @@ list(
       "server never gives individual-respondent records."
     )
   ),
-
   list_variables = ellmer::tool(
     function(domain) .mcp_variables[[match.arg(domain, .mcp_domains)]],
     name = "list_variables",
@@ -59,13 +57,11 @@ list(
       domain = .domain_arg
     )
   ),
-
   list_states = ellmer::tool(
     function() nfhs5_mcp_list_states(),
     name = "list_states",
     description = "List state codes (for the state_code argument) and their names."
   ),
-
   summary_stats = ellmer::tool(
     function(domain, outcome_var, group_var = NULL, state_code = NULL) {
       nfhs5_mcp_summary_stats(.mcp_con, domain, outcome_var, group_var, state_code)
@@ -73,7 +69,8 @@ list(
     name = "summary_stats",
     description = paste(
       "Weighted mean of a numeric variable, for India or by state/group.",
-      "Gives n, mean_unweighted, mean_weighted for each group. The server",
+      "Gives n, mean_unweighted, mean_weighted for each group. DHS special codes",
+      "(do not know, flagged cases) are not in the statistics. The server",
       "suppresses cells with less than the minimum number of respondents (refer to the note column)."
     ),
     arguments = list(
@@ -86,7 +83,6 @@ list(
       state_code = .state_code_arg
     )
   ),
-
   proportion = ellmer::tool(
     function(domain, var, op, value, group_var = NULL, state_code = NULL) {
       nfhs5_mcp_proportion(.mcp_con, domain, var, op, value, group_var, state_code)
@@ -106,7 +102,6 @@ list(
       state_code = .state_code_arg
     )
   ),
-
   correlation = ellmer::tool(
     function(domain, var_x, var_y, state_code = NULL) {
       nfhs5_mcp_correlation(.mcp_con, domain, var_x, var_y, state_code)

@@ -17,6 +17,8 @@ test_that("nfhs5_connect propagates a clear error when a parquet file is corrupt
 
 test_that("nfhs5_table matches table names case-insensitively", {
   con <- .nfhs5_test_fixture()
+  expect_identical(attr(con, "nfhs_pkg"), "nfhs5")
+  expect_true(is.character(attr(con, "nfhs_data_dir")) && nzchar(attr(con, "nfhs_data_dir")))
   expect_identical(
     dplyr::collect(nfhs5_table(con, "Individual")),
     dplyr::collect(nfhs5_table(con, "individual"))

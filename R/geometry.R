@@ -41,7 +41,9 @@
 # state boundaries with v024 as the key, from the canonical state names
 .nfhs5_state_geo <- function(path) {
   cached <- .nfhs5_geo_cache[[path]]
-  if (!is.null(cached)) return(cached)
+  if (!is.null(cached)) {
+    return(cached)
+  }
   geo <- sf::st_read(path, quiet = TRUE)
   geo$v024 <- .NFHS5_STATES$code[match(nfhs5_state_label(geo$state_name), .NFHS5_STATES$name)]
   .nfhs5_geo_cache[[path]] <- geo
@@ -51,7 +53,9 @@
 # district boundaries with sdist as the key
 .nfhs5_district_geo <- function(path) {
   cached <- .nfhs5_geo_cache[[path]]
-  if (!is.null(cached)) return(cached)
+  if (!is.null(cached)) {
+    return(cached)
+  }
   geo <- sf::st_read(path, quiet = TRUE)
   geo$sdist <- as.integer(geo$REGCODE)
   # the GeoJSON gives one REGCODE to districts with the same name in two states

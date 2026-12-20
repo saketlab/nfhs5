@@ -10,6 +10,11 @@
 #'   `"Anaemia"` or `"Maternal care"`. Default `NULL` returns all topics.
 #' @param search Optional keyword (case-insensitive) to search in indicator
 #'   `name`, `topic`, and `label`. Default `NULL` returns all indicators.
+#' @param fuzzy If `TRUE`, `search` also accepts typos and spelling variants
+#'   (`"anemia"` finds `"anaemia"`). Adds a `similarity` column, sorted from
+#'   high to low.
+#' @param fuzzy_threshold Minimum similarity score to return when `fuzzy = TRUE`
+#'   (between 0 and 1). Default `0.75`.
 #' @return A tibble with `indicator` (fact sheet number), `name` (the short
 #'   name that [nfhs5_factsheet()] and [nfhs5_explain()] accept), `topic`,
 #'   `label`, `recode` (the NFHS-5 file for the indicator) and `status`: how
@@ -26,7 +31,11 @@
 #' nfhs5_factsheet_indicators()
 #' nfhs5_factsheet_indicators(topic = "Anaemia")
 #' nfhs5_factsheet_indicators(search = "stunting")
-nfhs5_factsheet_indicators <- function(topic = NULL, search = NULL) {
+#' nfhs5_factsheet_indicators(search = "anemia", fuzzy = TRUE)
+nfhs5_factsheet_indicators <- function(topic = NULL, search = NULL,
+                                       fuzzy = FALSE, fuzzy_threshold = 0.75) {
+  .check_fuzzy(fuzzy)
+  .check_fuzzy_threshold(fuzzy_threshold)
   defs <- .nfhs5_fs_defs()
   meta <- .nfhs5_fs_meta()
   meta <- meta[meta$indicator %in% as.numeric(names(defs)), ]
@@ -48,8 +57,16 @@ nfhs5_factsheet_indicators <- function(topic = NULL, search = NULL) {
   }
   if (!is.null(search)) {
     .check_scalar_string(search, "search")
-    hay <- paste(out$name, out$topic, out$label)
-    out <- out[grepl(tolower(search), tolower(hay), fixed = TRUE), , drop = FALSE]
+    if (isTRUE(fuzzy)) {
+      sim <- .nfhs5_fs_fuzzy_score(search, out$name, out$label, out$topic)
+      keep <- which(sim >= fuzzy_threshold)
+      out <- out[keep, , drop = FALSE]
+      out$similarity <- sim[keep]
+      out <- out[order(-out$similarity, out$indicator), , drop = FALSE]
+    } else {
+      hay <- paste(out$name, out$topic, out$label)
+      out <- out[grepl(tolower(search), tolower(hay), fixed = TRUE), , drop = FALSE]
+    }
   }
   out
 }
@@ -97,10 +114,7 @@ nfhs5_factsheet_indicators <- function(topic = NULL, search = NULL) {
 #' nfhs5_disconnect(con)
 nfhs5_factsheet <- function(con, level = c("state", "district"), indicators = NULL, topic = NULL) {
   level <- match.arg(level)
-  if (is.null(indicators) && !is.null(topic)) {
-    indicators <- nfhs5_factsheet_indicators(topic = topic)$indicator
-  }
-  defs <- .nfhs5_fs_select(indicators)
+  defs <- .nfhs5_fs_select_topic(indicators, topic)
   .nfhs5_check_con(con)
   tables <- vapply(defs, function(d) .NFHS5_FS_RECODES[[d$recode]][["table"]], character(1))
   res <- dplyr::bind_rows(lapply(split(defs, tables), .nfhs5_fs_compute, con = con, level = level))
@@ -108,6 +122,21 @@ nfhs5_factsheet <- function(con, level = c("state", "district"), indicators = NU
   res$topic <- .nfhs5_fs_lookup(res$indicator, "topic")
   res$label <- .nfhs5_fs_lookup(res$indicator, "label")
   dplyr::relocate(res, "indicator", "name", "topic", "label")
+}
+
+
+.nfhs5_fs_select_topic <- function(indicators = NULL, topic = NULL) {
+  if (is.null(indicators) && !is.null(topic)) {
+    indicators <- nfhs5_factsheet_indicators(topic = topic)$indicator
+  }
+  .nfhs5_fs_select(indicators)
+}
+
+# must agree with .nfhs5_fs_source()
+.nfhs5_fs_tables <- function(defs) {
+  tables <- vapply(defs, function(d) .NFHS5_FS_RECODES[[d$recode]][["table"]], character(1))
+  made <- list(men_measured = c("men", "household_member"), deaths = "household")
+  unique(unlist(lapply(tables, function(t) made[[t]] %||% t), use.names = FALSE))
 }
 
 

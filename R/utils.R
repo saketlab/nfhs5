@@ -59,6 +59,20 @@
 }
 
 
+.check_fuzzy <- function(fuzzy, call = rlang::caller_env()) {
+  if (length(fuzzy) != 1L || is.na(fuzzy) || !is.logical(fuzzy)) {
+    cli::cli_abort("{.arg fuzzy} must be TRUE or FALSE.", call = call)
+  }
+}
+
+
+.check_fuzzy_threshold <- function(x, call = rlang::caller_env()) {
+  if (!.is_scalar_number(x) || !is.finite(x) || x < 0 || x > 1) {
+    cli::cli_abort("{.arg fuzzy_threshold} must be a single finite number between 0 and 1.", call = call)
+  }
+}
+
+
 # "512MB" -> 512e6.
 .parse_bytes <- function(memory_limit) {
   unit <- sub("^[0-9.]+", "", memory_limit)
@@ -532,4 +546,13 @@ nfhs5_birth_sequences <- function(con, by = NULL, max_parity = 8L) {
   set(value)
   do.call(on.exit, list(substitute(set(old)), add = TRUE, after = FALSE), envir = envir)
   invisible(old)
+}
+
+# shared_home = FALSE keeps DuckDB out of ~/.duckdb (CRAN policy); not all duckdb versions have it
+.duckdb_drv <- function() {
+  if ("shared_home" %in% names(formals(duckdb::duckdb))) {
+    duckdb::duckdb(shared_home = FALSE)
+  } else {
+    duckdb::duckdb()
+  }
 }

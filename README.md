@@ -17,6 +17,9 @@ official NFHS-5 Fact Sheets, and maps results by state and district.
 
 ```r
 install.packages("nfhs5")
+
+# Or the development version
+pak::pak("saketlab/nfhs5")
 ```
 
 ## Get the data
@@ -52,19 +55,6 @@ nfhs5_download_factsheet("~/docs/nfhs5")
 All five packages (`nfhs1` through `nfhs5`) share one DHS login file by default,
 so you only enter your DHS credentials once. `vignette("data-preparation")`
 gives the folder layout and the options.
-
-## Cross-round analysis (NFHS-1 to NFHS-5)
-
-The [`bharatversh`](https://github.com/saketlab/bharatversH) package pools and
-compares `nfhs1` to `nfhs5`, and maps NFHS indicators to LASI Wave 1. Each round
-package gives it the same harmonized rows with `nfhs5_harmonize()`:
-
-```r
-cons <- bharatversh::bharatversh_nfhs_connect(base_dir = "~/data")
-pooled <- bharatversh::bharatversh_nfhs_pool(cons, "nutrition", era = "nfhs1")
-nfhs5_svyby(nfhs5_svydesign(pooled), ~stunted, ~round)
-bharatversh::bharatversh_nfhs_disconnect(cons)
-```
 
 ## New to survey data?
 
@@ -111,6 +101,60 @@ nfhs5_find(con, "anemea", fuzzy = TRUE)     # accepts misspellings
 nfhs5_val_labels(con, "v457", table = "individual")
 nfhs5_codebook(con)                         # all variables, with search
 nfhs5_questions("drinking water")           # full questionnaire wording
+```
+
+## Command-line interface (CLI)
+
+Install the `nfhs5` command one time from R. The directory must be on your `PATH`:
+
+```r
+nfhs5::nfhs5_install_cli("~/.local/bin")
+```
+
+Then search indicators, calculate estimates and export tables from a shell:
+
+```bash
+# Search indicators and questionnaires offline (no DHS data required)
+nfhs5 indicators anemea --fuzzy
+nfhs5 explain stunting
+nfhs5 questions "drinking water" --limit 5
+
+# Analyses (reads $NFHS5_DATA_DIR or ~/data/nfhs5)
+nfhs5 estimate stunting --sort desc --top 10
+nfhs5 estimate stunting --level district --state Bihar --top 10
+nfhs5 fertility --by state --tfr-only --sort desc --top 10
+nfhs5 mortality --by residence --measure IMR,U5MR
+nfhs5 summary anemia v457 --by v025 --weighted
+
+# Inspect local variables, value codes, and environment health
+nfhs5 vars anemia --limit 10
+nfhs5 labels v457 --table individual
+nfhs5 state
+
+# Export any command to CSV, TSV, JSON, Parquet, or DuckDB
+nfhs5 estimate stunting --out stunting_states.parquet
+nfhs5 fertility --by state --out nfhs5_out.duckdb --table fertility
+
+# Download DHS microdata or public PDFs and build Parquet tables
+nfhs5 setup ~/data/nfhs5_dta ~/data/nfhs5
+nfhs5 questionnaires ~/docs/nfhs5
+```
+
+## Other rounds and surveys
+
+[bharatverse](https://bharatverse.saketlab.org) joins nfhs5 with `nfhs1` to `nfhs4`,
+the Longitudinal Ageing Study in India and the National Sample Surveys. It tells you which
+indicators are comparable. It also pools the NFHS rounds on common state borders:
+
+```r
+library(bharatverse)
+
+cons <- connect_nfhs(base_dir = "~/data")
+compare_nfhs(cons, indicators = "stunting")
+
+pooled <- pool_nfhs(cons, "nutrition", era = "nfhs1")
+nfhs5_svyby(nfhs5_svydesign(pooled), ~stunted, ~round)
+disconnect_nfhs(cons)
 ```
 
 ## Ask an AI assistant
