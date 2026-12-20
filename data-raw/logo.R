@@ -96,7 +96,8 @@ crop_svg <- function(file, w, h, pad = 0) {
 
 # Logo
 logo <- file.path(fig, "logo.svg")
-hex_svg(logo, pkg, p_size = 5.44, p_y = 0.49, s_x = 1, s_y = 1.18, s_width = 1.05, s_height = 1.0)
+# The name has the same size in the logos of all the packages. Keep 4 in each script.
+hex_svg(logo, pkg, p_size = 4, p_y = 0.52, s_x = 1, s_y = 1.18, s_width = 1.05, s_height = 1.0)
 crop_svg(logo, 1040, 1200)
 # The round number has the colour of the figures. Each character is one path; the number is the last.
 svg <- readLines(logo)
